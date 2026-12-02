@@ -1,7 +1,7 @@
 # Boas práticas de Python e Docker, em pushes no main e em pull requests:
 #   - flake8 em src/, com a configuração do .flake8;
 #   - hadolint no Dockerfile, com a configuração do .hadolint.yaml;
-#   - shellcheck nos scripts shell versionados (fora o submódulo docker/);
+#   - shellcheck nos scripts shell versionados;
 #   - docker compose config: valida o compose base com o override do projeto, sobre o .env.sample.
 # As versões das ferramentas são fixas: atualize-as à mão e corrija os avisos novos no mesmo PR.
 name: Lint
@@ -36,7 +36,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      # Mesma versão do Python da imagem (Ubuntu 24.04)
+      # Mesma versão do Python da imagem (Ubuntu 24.04 da base, no GEONODE_BASE_IMAGE do Dockerfile)
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
@@ -65,8 +65,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      # Scripts versionados, pela extensão .sh ou pelo shebang (sh, bash, dash, ksh). O submódulo docker/
-      # tem o próprio repositório e fica de fora (o git ls-files só lista o gitlink dele).
+      # Scripts versionados, pela extensão .sh ou pelo shebang (sh, bash, dash, ksh)
       - name: shellcheck
         run: |
           set -o pipefail
@@ -87,7 +86,6 @@ jobs:
     name: Compose (config)
     runs-on: ubuntu-24.04
     steps:
-      # Sem o submódulo docker/: o "config" não precisa dos contextos de build
       - uses: actions/checkout@v5
 
       # O env_file dos serviços é o .env, que não fica no repositório

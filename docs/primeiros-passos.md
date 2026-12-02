@@ -3,10 +3,8 @@
 Requisitos: Docker com Compose v2, ou Podman 5+ com `podman compose` (que usa o `docker-compose` ou o `podman-compose` instalado).
 
 ```bash
-git clone --recurse-submodules https://github.com/nds-cprm/opengeosgb.git
+git clone https://github.com/nds-cprm/opengeosgb.git
 cd opengeosgb
-# se já tiver clonado sem os submódulos:
-git submodule update --init
 ```
 
 ## Arquivo `.env`
@@ -31,8 +29,9 @@ python create-envfile.py --env_type dev --hostname localhost
 O script `opengeosgb-alias.sh` define o comando `geonode-docker`, que combina os dois arquivos compose e detecta se a máquina usa Docker ou Podman:
 
 ```bash
-source opengeosgb-alias.sh             # bash ou zsh
-geonode-docker build
+source opengeosgb-alias.sh               # bash ou zsh
+geonode-docker pull --ignore-buildable   # imagens prontas (nginx, geoserver, postgis, letsencrypt do GHCR; redis etc.)
+geonode-docker build                     # só a imagem do django/celery
 geonode-docker up -d
 geonode-docker logs -f django celery
 ```

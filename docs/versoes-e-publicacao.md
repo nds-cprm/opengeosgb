@@ -1,6 +1,6 @@
 # Versões e imagens publicadas
 
-A imagem do Django é construída pelo workflow [`.github/workflows/docker-image.yml`](../.github/workflows/docker-image.yml) e publicada no GitHub Container Registry como `ghcr.io/nds-cprm/opengeosgb-geonode`, para `linux/amd64` e `linux/arm64` (cada uma num runner nativo), sobre a base `ubuntu-24.04-pg17`. As imagens do submódulo `docker/` (nginx, GeoServer, PostGIS, letsencrypt) não fazem parte dele.
+A imagem do Django é construída pelo workflow [`.github/workflows/docker-image.yml`](../.github/workflows/docker-image.yml) e publicada no GitHub Container Registry como `ghcr.io/nds-cprm/opengeosgb-geonode`, para `linux/amd64` e `linux/arm64` (cada uma num runner nativo), sobre a base `ubuntu-24.04-pg17`. As imagens de nginx, GeoServer, PostGIS e letsencrypt não fazem parte dele: vêm prontas do GHCR, publicadas pelo [nds-cprm/geonode-docker](https://github.com/nds-cprm/geonode-docker).
 
 | Evento | Tags publicadas |
 |---|---|
@@ -24,7 +24,7 @@ docker image inspect ghcr.io/nds-cprm/opengeosgb-geonode:1.0.0 \
 
 **Uso no compose.** O `docker-compose.opengeosgb.yml` dá à imagem do django e do celery o nome `ghcr.io/nds-cprm/opengeosgb-geonode:${OPENGEOSGB_VERSION}` (padrão `local`):
 - em desenvolvimento, `OPENGEOSGB_VERSION=local` é a imagem construída por `geonode-docker build`;
-- nos ambientes, use uma versão publicada (`OPENGEOSGB_VERSION=1.0.0`, ou `devel` para o `main`) e baixe-a com `geonode-docker pull django celery`. Não construa o django nesses ambientes: o build local sobrescreveria a tag publicada. Para construir só o resto, use `geonode-docker build geonode geoserver db`.
+- nos ambientes, use uma versão publicada (`OPENGEOSGB_VERSION=1.0.0`, ou `devel` para o `main`) e baixe-a com `geonode-docker pull django` (o celery tem `pull_policy: never` e usa a mesma imagem). Não construa o django nesses ambientes: o build local sobrescreveria a tag publicada. As demais imagens vêm prontas do GHCR: `geonode-docker pull --ignore-buildable`.
 
 O override monta `./src` sobre o código da imagem. Num ambiente que usa uma versão publicada, deixe o checkout na mesma tag (`git checkout v1.0.0`) para que o código montado seja o da imagem.
 

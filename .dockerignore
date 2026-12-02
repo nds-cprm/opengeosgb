@@ -8,7 +8,7 @@ celerybeat-schedule
 draft/
 secrets/
 .env*
-# Repositório, submódulo (as imagens dele usam o próprio contexto) e ambientes locais
+# Repositório, clone antigo do submódulo docker/ (removido; as imagens vêm do GHCR) e ambientes locais
 .git/
 docker/
 venv/

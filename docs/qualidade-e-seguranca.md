@@ -8,7 +8,7 @@ O workflow [`.github/workflows/lint.yml`](../.github/workflows/lint.yml) roda em
 |---|---|---|
 | Python | `flake8 src` | `.flake8` |
 | Dockerfile | `hadolint` no `Dockerfile` | `.hadolint.yaml` |
-| Scripts | `shellcheck` nos scripts versionados, achados pela extensão `.sh` ou pelo shebang (fora o submódulo `docker/`) | `SHELLCHECK_SEVERITY` no workflow |
+| Scripts | `shellcheck` nos scripts versionados, achados pela extensão `.sh` ou pelo shebang | `SHELLCHECK_SEVERITY` no workflow |
 | Compose | `docker compose config` do compose base com o override, sobre o `.env.sample` | — |
 
 O shellcheck só falha a partir de `warning`. Os `note`, quase todos SC2086 (variável sem aspas), ficam de fora: são dezenas nos scripts herdados do template, e pôr aspas pode mudar o comportamento. O `celery-cmd`, por exemplo, conta com variáveis vazias sumindo da linha de comando. Corrija-os aos poucos e depois suba a severidade para `info`.
@@ -35,8 +35,6 @@ Estes ficam de fora e precisam ser atualizados à mão:
 - a imagem base do `Dockerfile`, cujo `FROM` é montado por `ARG`;
 - as tags git do `src/requirements.txt` (GeoNode e os apps da nds-cprm), porque o Dependabot não atualiza referências git de pip;
 - as versões das imagens no `.env`.
-
-O submódulo `docker/` também fica de fora: ele tem uma configuração própria.
 
 ## Verificação de vulnerabilidades
 

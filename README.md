@@ -32,13 +32,14 @@ docker image inspect ghcr.io/nds-cprm/opengeosgb-geonode:1.0.0 \
 ### Uso
 
 ```bash
-git clone --recurse-submodules https://github.com/nds-cprm/opengeosgb.git && cd opengeosgb
+git clone https://github.com/nds-cprm/opengeosgb.git && cd opengeosgb
 source opengeosgb-alias.sh               # define o comando geonode-docker
-OPENGEOSGB_VERSION=1.0.0 geonode-docker pull django celery
+geonode-docker pull --ignore-buildable   # nginx, geoserver, postgis e letsencrypt (GHCR), redis etc.
+OPENGEOSGB_VERSION=1.0.0 geonode-docker pull django
 geonode-docker up -d
 ```
 
-Em desenvolvimento, `OPENGEOSGB_VERSION=local` (padrão) usa a imagem construída por `geonode-docker build`.
+Em desenvolvimento, `OPENGEOSGB_VERSION=local` (padrão) usa a imagem construída por `geonode-docker build`. As imagens de nginx, geoserver, postgis e letsencrypt vêm prontas do GHCR (`ghcr.io/nds-cprm/opengeosgb-<imagem>`, publicadas pelo [nds-cprm/geonode-docker](https://github.com/nds-cprm/geonode-docker)), nas versões do `.env`.
 
 ## Documentação
 

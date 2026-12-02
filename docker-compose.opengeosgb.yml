@@ -15,7 +15,7 @@ x-common-django:
   logging: *default-logging
   # Imagem do Django e do Celery, com o nome da publicada no GHCR (README, "Versões e imagens publicadas").
   # Com OPENGEOSGB_VERSION=local (padrão), é a construída por "geonode-docker build". Com uma versão
-  # publicada (ex.: 1.0.0), baixe-a com "geonode-docker pull django celery" e não construa o django,
+  # publicada (ex.: 1.0.0), baixe-a com "geonode-docker pull django" e não construa o django,
   # que sobrescreveria a tag localmente.
   image: ghcr.io/nds-cprm/opengeosgb-geonode:${OPENGEOSGB_VERSION:-local}
   volumes:
@@ -35,6 +35,12 @@ x-common-django:
     - HOME=/tmp
 
 services:
+  # Só a imagem do django/celery é construída aqui (Dockerfile da raiz). As de nginx, geoserver, postgis
+  # e letsencrypt vêm prontas do nds-cprm/geonode-docker (branch unifica-opengeosgb, compartilhado com o
+  # geosdc), publicadas no GHCR como ghcr.io/nds-cprm/opengeosgb-<imagem>:<versão do software>, para amd64
+  # e arm64. As versões ficam no .env (*_BASE_IMAGE_VERSION) e precisam ser tags já publicadas; não há
+  # "latest". O "build: !reset null" apaga o build do compose base (template), que apontava para o
+  # antigo submódulo docker/. Atualizar: geonode-docker pull --ignore-buildable
   django:
     << : *default-common-django
     # Sem "platform" nem TARGETPLATFORM, as imagens são construídas e rodam na arquitetura
@@ -42,8 +48,10 @@ services:
     # do build (usado no FROM --platform dos Dockerfiles do docker/) e "platform" no serviço.
     build:
       args:
-        # Escolhe a variante da imagem base (ubuntu-24.04-pg<versão>), igual à do postgis
-        - POSTGRES_CLIENT_VERSION=${POSTGRES_BASE_IMAGE_VERSION}
+        # Base com o postgresql-client (pg_dump/psql do backup) na mesma versão major do postgis do stack
+        # (publicadas do PostgreSQL 15 em diante). A versão do Ubuntu acompanha o padrão do ARG
+        # GEONODE_BASE_IMAGE do Dockerfile, que é o usado pelo GitHub Actions (pg17).
+        - GEONODE_BASE_IMAGE=docker.io/ndscprm/geonode-base:ubuntu-24.04-pg${POSTGRES_BASE_IMAGE_VERSION:-17}
         # Label org.opencontainers.image.version do build local (no GitHub Actions vem da tag git)
         - VERSION=${OPENGEOSGB_VERSION:-local}
     ports:
@@ -51,16 +59,15 @@ services:
 
   celery:
     << : *default-common-django
+    # Mesma imagem do django, sem "build" próprio: sem isto, o "geonode-docker pull --ignore-buildable"
+    # tentaria baixar a tag "local", que não existe no GHCR, e falharia. Com uma versão publicada, o
+    # "geonode-docker pull django" baixa a imagem que os dois usam.
+    pull_policy: never
 
   geonode:
     logging: *default-logging
-    image: ${DOCKER_NAMESPACE:-$COMPOSE_PROJECT_NAME}/nginx:${NGINX_BASE_IMAGE_VERSION}-geonode
-    # user: '1000'
-    build:
-      context: ./docker/docker/nginx
-      dockerfile: Dockerfile
-      args:
-        - NGINX_VERSION=${NGINX_BASE_IMAGE_VERSION}
+    image: ghcr.io/nds-cprm/opengeosgb-nginx:${NGINX_BASE_IMAGE_VERSION}
+    build: !reset null
     # Portas (8080/8443 do nginx-unprivileged), volumes e RESOLVER vêm do compose base.
     # A imagem já roda como 101:0. O entrypoint gera a configuração em /tmp/nginx (o /etc/nginx/nginx.conf
     # da imagem é um link para lá), e o pid e os temporários do nginx também ficam em /tmp.
@@ -76,9 +83,8 @@ services:
 
   letsencrypt:
     logging: *default-logging
-    image: ${DOCKER_NAMESPACE:-$COMPOSE_PROJECT_NAME}/letsencrypt:${LETSENCRYPT_BASE_IMAGE_VERSION}
-    build:
-      context: ./docker/docker/letsencrypt
+    image: ghcr.io/nds-cprm/opengeosgb-letsencrypt:${LETSENCRYPT_BASE_IMAGE_VERSION}
+    build: !reset null
     # Continua como root e sem read_only: o crond do busybox precisa de root para rodar o certbot, que
     # também grava em /var/log/letsencrypt e /var/lib/letsencrypt. Está desligado (replicas: 0).
     deploy:
@@ -88,12 +94,8 @@ services:
 
   geoserver:
     logging: *default-logging
-    image: ${DOCKER_NAMESPACE:-$COMPOSE_PROJECT_NAME}/geoserver:${GEOSERVER_BASE_IMAGE_VERSION}-geonode
-    build:
-      context: ./docker/docker/geoserver
-      dockerfile: Dockerfile
-      args:
-        - GEOSERVER_VERSION=${GEOSERVER_BASE_IMAGE_VERSION}
+    image: ghcr.io/nds-cprm/opengeosgb-geoserver:${GEOSERVER_BASE_IMAGE_VERSION}
+    build: !reset null
     volumes:
       - statics:/mnt/volumes/statics
       - geoserver-data-dir:/geoserver_data/data
@@ -127,17 +129,10 @@ services:
 
   db:
     logging: *default-logging
-    image: ${DOCKER_NAMESPACE:-$COMPOSE_PROJECT_NAME}/postgis:${POSTGRES_BASE_IMAGE_VERSION}-${POSTGIS_BASE_IMAGE_VERSION}-geonode
-    build:
-      context: ./docker/docker/postgis
-      args:
-        - POSTGRES_VERSION=${POSTGRES_BASE_IMAGE_VERSION}
-        - POSTGIS_VERSION=${POSTGIS_BASE_IMAGE_VERSION}
-        # Em amd64 vale a base oficial docker.io/postgis/postgis, padrão do Dockerfile, que só existe para
-        # amd64. Em arm64 (ex.: Mac com Apple Silicon), descomente a linha abaixo, de preferência num
-        # override local: a imresamu/postgis é uma build multiarquitetura da mesma imagem. Sem ela, o build
-        # em arm64 falha ou sai emulado.
-        # - POSTGIS_BASE_IMAGE=docker.io/imresamu/postgis:${POSTGRES_BASE_IMAGE_VERSION}-${POSTGIS_BASE_IMAGE_VERSION}-alpine3.22
+    # Tag <POSTGRES>-<POSTGIS> (ex.: 17-3.4). Multiarquitetura: a variante amd64 parte da oficial
+    # postgis/postgis (alpine) e a arm64 da imresamu/postgis, build multiarquitetura da mesma imagem.
+    image: ghcr.io/nds-cprm/opengeosgb-postgis:${POSTGRES_BASE_IMAGE_VERSION}-${POSTGIS_BASE_IMAGE_VERSION}
+    build: !reset null
     volumes:
       - dbdata:/var/lib/postgresql/data
       - dbbackups:/pg_backups

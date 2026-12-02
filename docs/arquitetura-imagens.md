@@ -1,25 +1,19 @@
 # Arquitetura das imagens (amd64 e arm64)
 
-O stack roda na arquitetura nativa do host: amd64 (Linux x86_64) ou arm64 (por exemplo, Mac com Apple Silicon e Podman). Confira com `uname -m`. O `docker-compose.opengeosgb.yml` não define `platform` nem `TARGETPLATFORM`, então cada imagem é construída e roda na arquitetura do host.
+O stack roda na arquitetura nativa do host: amd64 (Linux x86_64) ou arm64 (por exemplo, Mac com Apple Silicon e Podman). Confira com `uname -m`. O `docker-compose.opengeosgb.yml` não define `platform` nem `TARGETPLATFORM`: a imagem do django é construída na arquitetura do host, e as prontas são multiarquitetura, com o `pull` baixando a variante do host.
 
 | Imagem | Origem | Base | amd64 | arm64 |
 |---|---|---|---|---|
 | `django`, `celery` | `ghcr.io/nds-cprm/opengeosgb-geonode` (GitHub Actions, multiarquitetura) ou build local (tag `local`) | `docker.io/ndscprm/geonode-base:ubuntu-24.04-pg17` | sim | sim |
-| `geonode` (nginx) | build local (`docker/docker/nginx`) | `docker.io/nginx/nginx-unprivileged:<versão>-alpine` | sim | sim |
-| `geoserver` | build local (`docker/docker/geoserver`) | `docker.io/library/tomcat:9.0.123-jdk17-temurin-jammy` | sim | sim |
-| `letsencrypt` | build local (`docker/docker/letsencrypt`) | `docker.io/library/alpine` | sim | sim |
-| `db` (postgis) | build local (`docker/docker/postgis`) | `docker.io/postgis/postgis:<pg>-<postgis>-alpine` (padrão do Dockerfile) | sim | **não** (ver abaixo) |
-| `memcached`, `redis`, `mailserver` | imagens oficiais, sem build | — | sim | sim |
+| `geonode` (nginx) | `ghcr.io/nds-cprm/opengeosgb-nginx` (geonode-docker, multiarquitetura) | `docker.io/nginx/nginx-unprivileged:<versão>-alpine` | sim | sim |
+| `geoserver` | `ghcr.io/nds-cprm/opengeosgb-geoserver` (geonode-docker, multiarquitetura) | `docker.io/library/tomcat:9.0.123-jdk17-temurin-jammy` | sim | sim |
+| `letsencrypt` | `ghcr.io/nds-cprm/opengeosgb-letsencrypt` (geonode-docker, multiarquitetura) | `docker.io/library/alpine` | sim | sim |
+| `db` (postgis) | `ghcr.io/nds-cprm/opengeosgb-postgis` (geonode-docker, multiarquitetura) | `docker.io/postgis/postgis:<pg>-<postgis>-alpine` (amd64) e `docker.io/imresamu/postgis:<pg>-<postgis>-alpine3.22` (arm64) | sim | sim |
+| `memcached`, `redis`, `mailserver` | imagens oficiais | — | sim | sim |
 
-Nas imagens de build local, as colunas amd64 e arm64 dizem se a base existe para a arquitetura. Na imagem do GHCR, dizem se a variante é publicada.
+As colunas amd64 e arm64 dizem se a variante é publicada.
 
-**PostGIS em arm64.** Em amd64, o projeto usa a imagem oficial `postgis/postgis`, padrão do `docker/docker/postgis/Dockerfile`, que só existe para amd64. Para rodar em arm64, use a `docker.io/imresamu/postgis`, uma build multiarquitetura da mesma imagem. A linha fica comentada nos `args` do serviço `db` do `docker-compose.opengeosgb.yml`. Descomente-a, de preferência num override local:
-
-```yaml
-- POSTGIS_BASE_IMAGE=docker.io/imresamu/postgis:${POSTGRES_BASE_IMAGE_VERSION}-${POSTGIS_BASE_IMAGE_VERSION}-alpine3.22
-```
-
-Sem essa linha, o build cai na `postgis/postgis` e, em arm64, falha ou sai emulado.
+**PostGIS em arm64.** A imagem oficial `postgis/postgis` só existe para amd64. Por isso o workflow do geonode-docker constrói a variante arm64 da `opengeosgb-postgis` sobre a `docker.io/imresamu/postgis`, uma build multiarquitetura da mesma imagem. O `pull` baixa a variante do host, sem nenhuma configuração aqui.
 
 Em 23/11/2026, um volume `dbdata` do PG 17 criado em amd64 abriu sem erro no postgis arm64, conferido com a leitura completa das tabelas e o `bt_index_check` de todos os índices btree. Mesmo assim, copie o volume antes de trocar a arquitetura.
 
@@ -28,7 +22,7 @@ Em 23/11/2026, um volume `dbdata` do PG 17 criado em amd64 abriu sem erro no pos
 - Só é publicada a variante pg17 da base.
 - O Trivy só verifica a variante amd64.
 
-As outras imagens do stack (nginx, geoserver, postgis, letsencrypt) não são publicadas pelo projeto: elas continuam sendo construídas localmente, na arquitetura do host. Para conferir as arquiteturas de uma tag publicada:
+As outras imagens do stack (nginx, geoserver, postgis, letsencrypt) são publicadas pelo [nds-cprm/geonode-docker](https://github.com/nds-cprm/geonode-docker), também como manifestos multiarquitetura. Para conferir as arquiteturas de uma tag publicada:
 
 ```bash
 docker buildx imagetools inspect ghcr.io/nds-cprm/opengeosgb-geonode:1.0.0
@@ -36,8 +30,8 @@ docker buildx imagetools inspect ghcr.io/nds-cprm/opengeosgb-geonode:1.0.0
 
 Ver também [Versões e imagens publicadas](versoes-e-publicacao.md).
 
-**Forçar outra arquitetura.** Com o Docker, defina `platform: linux/<arch>` no serviço, num override local. Fora da arquitetura nativa, a imagem roda emulada (QEMU), bem mais lenta. O `podman compose` delega ao `docker-compose` e, nesse caminho, ignora o `platform` na build. Como os Dockerfiles não usam mais `FROM --platform`, no Podman construa a imagem à parte com `podman build --platform linux/<arch>`.
+**Forçar outra arquitetura.** Com o Docker, defina `platform: linux/<arch>` no serviço, num override local. Fora da arquitetura nativa, a imagem roda emulada (QEMU), bem mais lenta. O `podman compose` delega ao `docker-compose` e, nesse caminho, ignora o `platform` na build. No Podman, construa a imagem do django à parte com `podman build --platform linux/<arch>`; as prontas são baixadas com `podman pull --platform linux/<arch> <imagem>`.
 
-Se uma imagem já baixada estiver na arquitetura errada, baixe-a de novo com `podman pull --platform linux/<arch> <imagem>` (ou `docker pull`). Um `podman run --platform linux/amd64` com uma tag local também pode substituir essa tag pela versão do Docker Hub. Nesse caso, rode `geonode-docker build <serviço>` de novo.
+Se uma imagem já baixada estiver na arquitetura errada, baixe-a de novo com `podman pull --platform linux/<arch> <imagem>` (ou `docker pull`). Um `podman run --platform linux/amd64` com uma tag local também pode substituir essa tag pela de outra arquitetura. Nesse caso, rode `geonode-docker pull <serviço>` (ou, para o django, `geonode-docker build django`) de novo.
 
 Para conferir a arquitetura de uma imagem: `podman image inspect <imagem> --format '{{.Architecture}}'` (ou `docker image inspect`).

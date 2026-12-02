@@ -1,13 +1,21 @@
 # Base do GeoNode 5.0.x em multi-stage (Ubuntu 24.04, GDAL 3.8.4 do apt, sem compiladores), construída
 # de docker/base/ubuntu/multi-stage/Dockerfile do nds-cprm/geonode (branch geonode-base-multistage). Traz
 # compilados os pacotes do GeoNode 5.0.x sem wheel para Python 3.12 (GDAL, psycopg2, pylibmc, uWSGI).
-# Há uma variante da base por versão major do PostgreSQL (ubuntu-24.04-pg15, ubuntu-24.04-pg17), escolhida
-# pelo build arg POSTGRES_CLIENT_VERSION, que o compose preenche com o POSTGRES_BASE_IMAGE_VERSION do .env
-# (a mesma versão da imagem postgis).
-# Acrescentar -devel ao GEONODE_BASE_IMAGE usa a variante com compiladores e pacotes -dev (para depurar
-# ou instalar pacotes sem wheel), por exemplo docker.io/ndscprm/geonode-base:ubuntu-24.04-pg17-devel
-ARG POSTGRES_CLIENT_VERSION=17
-ARG GEONODE_BASE_IMAGE=docker.io/ndscprm/geonode-base:ubuntu-24.04-pg${POSTGRES_CLIENT_VERSION}
+# A base inteira vem do build arg GEONODE_BASE_IMAGE, cuja tag escolhe a versão do Ubuntu e a do
+# postgresql-client: ubuntu-<24.04|26.04>-pg<versão>, publicadas do PostgreSQL 15 em diante para os dois
+# Ubuntus. Cada uma tem a variante -devel (compiladores e pacotes -dev, para depurar ou instalar pacotes
+# sem wheel) e tags datadas (ex.: ubuntu-24.04-pg17-20261201), fixas, para builds reproduzíveis; a sem
+# data acompanha a mais nova.
+# Este padrão é o usado pelo GitHub Actions. O docker-compose.opengeosgb.yml passa a mesma base com a
+# versão do postgresql-client tirada do POSTGRES_BASE_IMAGE_VERSION do .env (a mesma da imagem postgis:
+# cliente e banco do stack na mesma versão): ao trocar o Ubuntu aqui, troque lá também. Para testar outra
+# base sem mudar os arquivos:
+#   geonode-docker build --build-arg GEONODE_BASE_IMAGE=<imagem> django
+#   - o pg_dump precisa ser da mesma versão do servidor (PostgreSQL 17) ou mais nova;
+#   - a 26.04 (Python 3.14) não instala o GeoNode 5.0.3 (lxml==5.2.1 e pylibmc==1.6.3 fixados sem wheel
+#     para 3.14);
+#   - ao trocar a versão do Ubuntu, acompanhe o python-version do .github/workflows/lint.yml.
+ARG GEONODE_BASE_IMAGE=docker.io/ndscprm/geonode-base:ubuntu-24.04-pg17
 FROM ${GEONODE_BASE_IMAGE}
 
 # https://specs.opencontainers.org/image-spec/annotations/

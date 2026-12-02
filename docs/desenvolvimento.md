@@ -14,7 +14,6 @@
 ├── docker-compose.opengeosgb.yml   # override do projeto
 ├── opengeosgb-alias.sh             # comando geonode-docker (Docker ou Podman)
 ├── create-envfile.py               # gerador de .env
-├── docker/                         # submódulo nds-cprm/geonode-docker
 └── src/
     ├── entrypoint.sh, tasks.py     # inicialização do container (invoke)
     ├── celery-cmd                  # inicialização do celery

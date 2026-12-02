@@ -3,12 +3,12 @@
 #
 # Fora daqui, de propósito:
 #   - docker (Dockerfile): o FROM usa ${GEONODE_BASE_IMAGE}, montado por ARG, que o Dependabot não resolve;
-#     e a tag da base (ubuntu-24.04-pg17) não é uma versão. Atualize a base à mão.
-#   - docker-compose: as imagens com versão vêm de variáveis do .env (NGINX_BASE_IMAGE_VERSION etc.), e as
-#     fixas (memcached, redis, python) são do compose base do template.
+#     e a tag da base (ubuntu-24.04-pg17) não é uma versão. Atualize a base à mão, no padrão desse ARG.
+#   - docker-compose: as imagens com versão (nginx, geoserver, postgis e letsencrypt, do GHCR, publicadas
+#     pelo nds-cprm/geonode-docker) vêm de variáveis do .env (NGINX_BASE_IMAGE_VERSION etc.), e as fixas
+#     (memcached, redis, python) são do compose base do template.
 #   - as dependências git do src/requirements.txt (GeoNode e os apps da nds-cprm, por tag): o Dependabot
 #     não atualiza referências git de pip. Atualize as tags à mão.
-#   - gitsubmodule: o submódulo docker/ (nds-cprm/geonode-docker) tem uma configuração própria.
 version: 2
 
 updates:
