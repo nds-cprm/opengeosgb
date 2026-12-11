@@ -95,6 +95,7 @@ SOCIALACCOUNT_PROFILE_EXTRACTORS = {
 }
 
 # # Haystack Search
+# # Obsoleto: suporte removido no GeoNode 4.3 (GNIP 98); bloco mantido só como referência
 # HAYSTACK_SEARCH = ast.literal_eval(os.getenv("HAYSTACK_SEARCH", "False"))
 
 # if HAYSTACK_SEARCH:
