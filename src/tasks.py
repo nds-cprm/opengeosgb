@@ -21,9 +21,9 @@ import os
 import re
 import ast
 import json
-import time
+# import time  # only used by the gethostbyname loop below
 import docker
-import socket
+# import socket  # only used by the gethostbyname loop below
 import ipaddress
 import logging
 import datetime
@@ -58,13 +58,16 @@ def update(ctx):
         pub_port = None
     db_url = _update_db_connstring()
     geodb_url = _update_geodb_connstring()
-    geonode_docker_host = None
-    for _cnt in range(1, 29):
-        try:
-            geonode_docker_host = str(socket.gethostbyname("geonode"))
-        except Exception:
-            print(f"...waiting for NGINX to pop-up...{_cnt}")
-            time.sleep(1)
+    # Disabled: the loop waited up to ~28 tries for "geonode" to resolve and the result was never used afterwards
+    # (geonode_docker_host is not read by any template or setting). In Kubernetes there is no host with that name,
+    # so every boot waited for nothing. Draft for upstream: docs/upstream/invoke-update-gethostbyname.md
+    # geonode_docker_host = None
+    # for _cnt in range(1, 29):
+    #     try:
+    #         geonode_docker_host = str(socket.gethostbyname("geonode"))
+    #     except Exception:
+    #         print(f"...waiting for NGINX to pop-up...{_cnt}")
+    #         time.sleep(1)
 
     override_env = "$HOME/.override_env"
     if os.path.exists(override_env):
@@ -81,7 +84,7 @@ def update(ctx):
     envs = {
         "local_settings": str(_localsettings()),
         "siteurl": os.environ.get("SITEURL", siteurl),
-        "geonode_docker_host": geonode_docker_host,
+        # "geonode_docker_host": geonode_docker_host,  # disabled with the gethostbyname loop above
         "public_protocol": pub_protocol,
         "public_fqdn": str(pub_host) + str(f":{pub_port}" if pub_port else ""),
         "public_host": str(pub_host),
