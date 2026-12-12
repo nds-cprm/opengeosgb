@@ -2,7 +2,7 @@
 Filtro por escala no catálogo (barra de filtros do client).
 
 - ScaleFacetProvider: facet "scale" da API /api/v2/facets, com as escalas usadas e a contagem de
-  recursos de cada uma. Registrado em FACET_PROVIDERS (local_settings.py).
+  recursos de cada uma. Registrado em FACET_PROVIDERS (settings.py).
 - ScaleFilter: filtro da API de recursos para o parâmetro "scale=<denominador>" (pode repetir),
   enviado pelo client ao escolher uma escala. Acrescentado ao ResourceBaseViewSet no ready() do app;
   a API de facets usa o mesmo filtro para as contagens.

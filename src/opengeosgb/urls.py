@@ -18,12 +18,12 @@
 #
 #########################################################################
 
+from django.apps import apps
 from django.conf import settings
 from django.contrib import admin
 from django.urls import path, re_path, include
 from django.contrib.flatpages.sitemaps import FlatPageSitemap
 from geonode.urls import urlpatterns, sitemaps
-from geonode_catalogue_iso19115_3.urls import urlpatterns as catalogue_urlpatterns
 
 from . import views
 from .metadata.views import RegionsI18nAutocomplete, metadata_page, metadata_page_embed, scales_autocomplete
@@ -46,8 +46,12 @@ urlpatterns[0:0] = [
 
 # Rotas do app geonode-catalogue-iso19115-3, antes das de mesmo endereço do GeoNode: /catalogue/csw
 # (ISO 19115-3 e correções do CSW) e /showmetadata/xsl/<id> (link "ISO with XSL"), que com ISO 19115-3
-# redireciona para a rota "metadata", isto é, a página de metadados do opengeosgb
-urlpatterns[0:0] = catalogue_urlpatterns
+# redireciona para a rota "metadata", isto é, a página de metadados do opengeosgb. Só com o app
+# instalado (ver settings.py); sem ele, valem as rotas do GeoNode
+if apps.is_installed("geonode_catalogue_iso19115_3"):
+    from geonode_catalogue_iso19115_3.urls import urlpatterns as catalogue_urlpatterns
+
+    urlpatterns[0:0] = catalogue_urlpatterns
 
 urlpatterns += [
     # flatpages

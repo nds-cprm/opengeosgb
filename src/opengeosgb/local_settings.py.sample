@@ -1,0 +1,15 @@
+# Optional complement to opengeosgb/settings.py, for settings of one environment only.
+#
+# Copy to local_settings.py and set DJANGO_SETTINGS_MODULE=opengeosgb.local_settings. It imports the
+# project settings first, so it sees every value already defined and has the last word. Without
+# this file (and with DJANGO_SETTINGS_MODULE=opengeosgb.settings), the project runs with settings.py only.
+#
+# In Kubernetes, the geonode-helm chart mounts it from a ConfigMap, or from a Secret when it has credentials.
+# Locally, local_settings.py is ignored by git and by the image build (.gitignore and .dockerignore).
+from opengeosgb.settings import *  # noqa: F401,F403
+
+# Examples:
+# DEBUG = True
+# INSTALLED_APPS += ("debug_toolbar",)
+# MIDDLEWARE = ("debug_toolbar.middleware.DebugToolbarMiddleware",) + tuple(MIDDLEWARE)
+# PYCSW["CONFIGURATION"]["metadata"]["contact"]["email"] = "someone@example.org"

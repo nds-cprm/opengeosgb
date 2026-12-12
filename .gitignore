@@ -63,8 +63,8 @@ uploaded/
 static_root/
 development.db
 development.db-journal
-# Add custom settings for OpenGeoSGB
-# local_settings.py
+# Optional settings complement of one environment (see src/opengeosgb/local_settings.py.sample)
+src/opengeosgb/local_settings.py
 
 .idea/
 .vscode/

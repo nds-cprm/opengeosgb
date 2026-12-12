@@ -1,6 +1,8 @@
 __pycache__/
 **/node_modules/
 celerybeat-schedule
+# Complemento de settings de um ambiente (src/opengeosgb/local_settings.py.sample): não vai para a imagem
+src/opengeosgb/local_settings.py
 
 # O Dockerfile só copia src/. O resto fica fora do contexto de build, que é enviado inteiro ao
 # daemon/máquina do Podman a cada build.

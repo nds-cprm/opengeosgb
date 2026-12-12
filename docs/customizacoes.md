@@ -1,6 +1,6 @@
 # Customizações do projeto
 
-- **Settings:** toda customização vai em `src/opengeosgb/local_settings.py`, que importa `geonode.settings`. `settings.py` só contém o que é estrutural do template.
+- **Settings:** toda customização vai em `src/opengeosgb/settings.py`, que importa `geonode.settings`. Um `local_settings.py` só complementa um ambiente (modelo em `src/opengeosgb/local_settings.py.sample`, com `DJANGO_SETTINGS_MODULE=opengeosgb.local_settings`) e fica fora do git e da imagem.
 - **Templates e estáticos:** arquivos em `src/opengeosgb/templates/` e `src/opengeosgb/static/` sobrescrevem os do GeoNode e do mapstore-client quando têm o mesmo caminho relativo.
 - **Escala:** os recursos ganham o campo "Escala" no painel de informações e um filtro "Escala" no catálogo (`src/opengeosgb/metadata/`).
 - **Autenticação:** login com Google, ORCID e gov.br (OpenID Connect), formulários próprios e reCAPTCHA opcional (`RECAPTCHA_ENABLED`).
