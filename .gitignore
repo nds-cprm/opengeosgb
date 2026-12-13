@@ -90,3 +90,6 @@ secrets/
 !.env.sample
 
 .DS_Store
+
+# Clone de trabalho do nds-cprm/geonode-docker (Dockerfiles do nginx, GeoServer, PostGIS e letsencrypt)
+/docker/

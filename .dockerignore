@@ -10,7 +10,8 @@ src/opengeosgb/local_settings.py
 draft/
 secrets/
 .env*
-# Repositório, clone antigo do submódulo docker/ (removido; as imagens vêm do GHCR) e ambientes locais
+# Repositório, clone de trabalho do nds-cprm/geonode-docker em docker/ (Dockerfiles do nginx, GeoServer, PostGIS e
+# letsencrypt, publicados no GHCR por aquele repositório) e ambientes locais
 .git/
 docker/
 venv/
