@@ -76,7 +76,7 @@ def update(ctx):
         os.remove(override_env)
     else:
         print(f"Can not delete the {override_env} file as it doesn't exists")
-        
+
     # Criado vazio e só legível pelo dono; os "echo >>" abaixo acrescentam a ele
     os.close(os.open(override_env, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600))
 
