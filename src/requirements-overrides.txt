@@ -27,3 +27,11 @@ PyJWT==2.14.0
 # proxy HTTPS de saída, o TLS do destino (certificado de cliente, verificação de nome) não vale mais para o
 # proxy (configurar com proxy_ssl_context); URLs com host inválido passam a ser recusadas.
 urllib3==2.8.0
+
+# GeoNode 5.0.3 fixa cryptography==47.0.0, afetado por advisories corrigidos na 48.0.1, na 49.0.0 e na 50.0.0
+# (alertas de código #12 a #14; o #12 é o oráculo de Bleichenbacher no pkcs7_decrypt, CVE-2026-69247). Usado
+# pelo PyJWT e pelo jwcrypto (login social e OIDC) e pelo Fernet das senhas de serviços remotos. O GeoNode
+# upstream já usa a 50.0.2 nos branches 5.1.x e master. As mudanças incompatíveis da 48 à 50 (aliases
+# *_KEY_TYPES, contador do ChaCha20, certificados com parâmetros NULL) não são usadas pelo projeto, e um token
+# Fernet cifrado com a 47 é decifrado normalmente. Wheels com o OpenSSL 4.0.3 embutido, para amd64 e arm64.
+cryptography==50.0.2
