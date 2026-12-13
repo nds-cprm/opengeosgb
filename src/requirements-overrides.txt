@@ -19,3 +19,11 @@ django==5.2.20
 # (allauth e o adapter OpenID Connect do GeoNode). Sem dependência nova no Python 3.12; cryptography>=3.4.
 # Mudança de comportamento: com assinatura verificada, um "sub" que não seja texto é recusado (RFC 7519).
 PyJWT==2.14.0
+
+# GeoNode 5.0.3 fixa urllib3==2.6.3, afetado por advisories corrigidos na 2.7.0 e na 2.8.0 (alertas de código
+# #22 a #25): bombas de descompressão e chunks sem limite na leitura em stream, loop infinito no deflate e TLS
+# do proxy HTTPS ignorado. Alcançável pelas requisições do GeoNode a servidores externos (serviços remotos,
+# harvesting). O GeoNode upstream já usa a 2.8.0 nos branches 5.1.x e master. Mudança de comportamento: com
+# proxy HTTPS de saída, o TLS do destino (certificado de cliente, verificação de nome) não vale mais para o
+# proxy (configurar com proxy_ssl_context); URLs com host inválido passam a ser recusadas.
+urllib3==2.8.0
