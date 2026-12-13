@@ -55,6 +55,8 @@ else
     fi
 
     invoke statics
+    # Apaga do /tmp os fixtures com credenciais (OAuth2 do GeoServer, admin), como no GeoNode master (#14811)
+    invoke cleanup
 
     echo "Executing UWSGI server $cmd for Production"
 fi

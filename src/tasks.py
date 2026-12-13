@@ -76,6 +76,9 @@ def update(ctx):
         os.remove(override_env)
     else:
         print(f"Can not delete the {override_env} file as it doesn't exists")
+        
+    # Criado vazio e só legível pelo dono; os "echo >>" abaixo acrescentam a ele
+    os.close(os.open(override_env, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600))
 
     if pub_port:
         siteurl = f"{pub_protocol}://{pub_host}:{pub_port}/"
@@ -137,13 +140,15 @@ def update(ctx):
         ),
         pty=True,
     )
-    ctx.run(
-        "echo export GEONODE_GEODATABASE_PASSWORD=\
-{geonode_geodb_passwd} >> {override_fn}".format(
-            **envs
-        ),
-        pty=True,
-    )
+    # Senhas fora do .override_env: o arquivo fica no /tmp (volume compartilhado entre django e celery) e ninguém
+    # o lê (o "source" abaixo roda num shell à parte). As variáveis já vêm do ambiente do container.
+    # ctx.run(
+    #     "echo export GEONODE_GEODATABASE_PASSWORD=\
+    # node_geodb_passwd} >> {override_fn}".format(
+    #         **envs
+    #     ),
+    #     pty=True,
+    # )
     ctx.run(
         "echo export DEFAULT_BACKEND_DATASTORE=\
 {default_backend_datastore} >> {override_fn}".format(
@@ -151,13 +156,13 @@ def update(ctx):
         ),
         pty=True,
     )
-    ctx.run(
-        "echo export GEONODE_DATABASE_PASSWORD=\
-{geonode_db_passwd} >> {override_fn}".format(
-            **envs
-        ),
-        pty=True,
-    )
+    # ctx.run(
+    #     "echo export GEONODE_DATABASE_PASSWORD=\
+    # node_db_passwd} >> {override_fn}".format(
+    #         **envs
+    #     ),
+    #     pty=True,
+    # )
     ctx.run(
         "echo export GEONODE_GEODATABASE=\
 {geonode_geodb} >> {override_fn}".format(
@@ -165,20 +170,20 @@ def update(ctx):
         ),
         pty=True,
     )
-    ctx.run(
-        "echo export DATABASE_URL=\
-{db_url} >> {override_fn}".format(
-            **envs
-        ),
-        pty=True,
-    )
-    ctx.run(
-        "echo export GEODATABASE_URL=\
-{geodb_url} >> {override_fn}".format(
-            **envs
-        ),
-        pty=True,
-    )
+    # ctx.run(
+    #     "echo export DATABASE_URL=\
+    # url} >> {override_fn}".format(
+    #         **envs
+    #     ),
+    #     pty=True,
+    # )
+    # ctx.run(
+    #     "echo export GEODATABASE_URL=\
+    # db_url} >> {override_fn}".format(
+    #         **envs
+    #     ),
+    #     pty=True,
+    # )
     ctx.run(
         "echo export GEONODE_DATABASE=\
 {geonode_db} >> {override_fn}".format(
@@ -207,13 +212,13 @@ def update(ctx):
         ),
         pty=True,
     )
-    ctx.run(
-        "echo export GEOSERVER_ADMIN_PASSWORD=\
-{gs_admin_pwd} >> {override_fn}".format(
-            **envs
-        ),
-        pty=True,
-    )
+    # ctx.run(
+    #     "echo export GEOSERVER_ADMIN_PASSWORD=\
+    # admin_pwd} >> {override_fn}".format(
+    #         **envs
+    #     ),
+    #     pty=True,
+    # )
     ctx.run(
         "echo export SITEURL=\
 {siteurl} >> {override_fn}".format(
@@ -228,20 +233,20 @@ def update(ctx):
         ),
         pty=True,
     )
-    ctx.run(
-        "echo export DATABASE_URL=\
-{dburl} >> {override_fn}".format(
-            **envs
-        ),
-        pty=True,
-    )
-    ctx.run(
-        "echo export GEODATABASE_URL=\
-{geodburl} >> {override_fn}".format(
-            **envs
-        ),
-        pty=True,
-    )
+    # ctx.run(
+    #     "echo export DATABASE_URL=\
+    # rl} >> {override_fn}".format(
+    #         **envs
+    #     ),
+    #     pty=True,
+    # )
+    # ctx.run(
+    #     "echo export GEODATABASE_URL=\
+    # dburl} >> {override_fn}".format(
+    #         **envs
+    #     ),
+    #     pty=True,
+    # )
     ctx.run(
         "echo export STATIC_ROOT=\
 {static_root} >> {override_fn}".format(
@@ -352,11 +357,16 @@ def fixtures(ctx):
 --settings={_localsettings()}",
         pty=True,
     )
-    ctx.run(
-        f"python manage.py loaddata /tmp/default_oauth_apps_docker.json \
+    try:
+        ctx.run(
+            f"python manage.py loaddata /tmp/default_oauth_apps_docker.json \
 --settings={_localsettings()}",
-        pty=True,
-    )
+            pty=True,
+        )
+    finally:
+        # o arquivo tem o client_secret do OAuth2: não fica no /tmp depois de carregado
+        if os.path.exists("/tmp/default_oauth_apps_docker.json"):
+            os.remove("/tmp/default_oauth_apps_docker.json")
     ctx.run(
         f"python manage.py loaddata /tmp/default_site.json \
 --settings={_localsettings()}",
@@ -403,11 +413,16 @@ def updateadmin(ctx):
         os.environ.get("ADMIN_PASSWORD", "admin"),
         os.environ.get("ADMIN_EMAIL", "admin@example.org"),
     )
-    ctx.run(
-        f"django-admin loaddata /tmp/django_admin_docker.json \
+    try:
+        ctx.run(
+            f"django-admin loaddata /tmp/django_admin_docker.json \
 --settings={_localsettings()}",
-        pty=True,
-    )
+            pty=True,
+        )
+    finally:
+        # o arquivo tem o hash da senha do admin: não fica no /tmp depois de carregado
+        if os.path.exists("/tmp/django_admin_docker.json"):
+            os.remove("/tmp/django_admin_docker.json")
 
 
 @task
@@ -561,6 +576,14 @@ def _geonode_public_port():
     return gn_pub_port
 
 
+def _write_private_json(path, data):
+    """Grava um fixture com credenciais só legível pelo dono (0600), mesmo se o arquivo já existir."""
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    os.fchmod(fd, 0o600)
+    with os.fdopen(fd, "w") as fixturefile:
+        json.dump(data, fixturefile)
+
+
 def _prepare_oauth_fixture():
     upurl = urlparse(os.environ["SITEURL"])
     default_fixture = [
@@ -582,8 +605,8 @@ def _prepare_oauth_fixture():
             },
         }
     ]
-    with open("/tmp/default_oauth_apps_docker.json", "w") as fixturefile:
-        json.dump(default_fixture, fixturefile)
+    # client_secret da aplicação OAuth2 do GeoServer: 0600, e o "fixtures" apaga o arquivo depois do loaddata
+    _write_private_json("/tmp/default_oauth_apps_docker.json", default_fixture)
 
 
 def _prepare_site_fixture():
@@ -624,5 +647,5 @@ def _prepare_admin_fixture(admin_password, admin_email):
             "pk": 1000,
         }
     ]
-    with open("/tmp/django_admin_docker.json", "w") as fixturefile:
-        json.dump(default_fixture, fixturefile)
+    # hash da senha do admin: 0600, e o "updateadmin" apaga o arquivo depois do loaddata
+    _write_private_json("/tmp/django_admin_docker.json", default_fixture)
