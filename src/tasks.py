@@ -69,7 +69,9 @@ def update(ctx):
     #         print(f"...waiting for NGINX to pop-up...{_cnt}")
     #         time.sleep(1)
 
-    override_env = "$HOME/.override_env"
+    # Expand $HOME here: os.path.exists() does not, so the file was never removed and the ">>" below appended
+    # the variables again on every boot (same fix as geonode-project master)
+    override_env = os.path.expandvars("$HOME/.override_env")
     if os.path.exists(override_env):
         os.remove(override_env)
     else:
