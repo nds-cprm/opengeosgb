@@ -76,7 +76,6 @@ def update(ctx):
         os.remove(override_env)
     else:
         print(f"Can not delete the {override_env} file as it doesn't exists")
-
     # Criado vazio e só legível pelo dono; os "echo >>" abaixo acrescentam a ele
     os.close(os.open(override_env, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600))
 
@@ -144,7 +143,7 @@ def update(ctx):
     # o lê (o "source" abaixo roda num shell à parte). As variáveis já vêm do ambiente do container.
     # ctx.run(
     #     "echo export GEONODE_GEODATABASE_PASSWORD=\
-    # node_geodb_passwd} >> {override_fn}".format(
+    # {geonode_geodb_passwd} >> {override_fn}".format(
     #         **envs
     #     ),
     #     pty=True,
@@ -158,7 +157,7 @@ def update(ctx):
     )
     # ctx.run(
     #     "echo export GEONODE_DATABASE_PASSWORD=\
-    # node_db_passwd} >> {override_fn}".format(
+    # {geonode_db_passwd} >> {override_fn}".format(
     #         **envs
     #     ),
     #     pty=True,
@@ -172,14 +171,14 @@ def update(ctx):
     )
     # ctx.run(
     #     "echo export DATABASE_URL=\
-    # url} >> {override_fn}".format(
+    # {db_url} >> {override_fn}".format(
     #         **envs
     #     ),
     #     pty=True,
     # )
     # ctx.run(
     #     "echo export GEODATABASE_URL=\
-    # db_url} >> {override_fn}".format(
+    # {geodb_url} >> {override_fn}".format(
     #         **envs
     #     ),
     #     pty=True,
@@ -214,7 +213,7 @@ def update(ctx):
     )
     # ctx.run(
     #     "echo export GEOSERVER_ADMIN_PASSWORD=\
-    # admin_pwd} >> {override_fn}".format(
+    # {gs_admin_pwd} >> {override_fn}".format(
     #         **envs
     #     ),
     #     pty=True,
@@ -235,14 +234,14 @@ def update(ctx):
     )
     # ctx.run(
     #     "echo export DATABASE_URL=\
-    # rl} >> {override_fn}".format(
+    # {dburl} >> {override_fn}".format(
     #         **envs
     #     ),
     #     pty=True,
     # )
     # ctx.run(
     #     "echo export GEODATABASE_URL=\
-    # dburl} >> {override_fn}".format(
+    # {geodburl} >> {override_fn}".format(
     #         **envs
     #     ),
     #     pty=True,
@@ -357,16 +356,11 @@ def fixtures(ctx):
 --settings={_localsettings()}",
         pty=True,
     )
-    try:
-        ctx.run(
-            f"python manage.py loaddata /tmp/default_oauth_apps_docker.json \
+    ctx.run(
+        f"python manage.py loaddata /tmp/default_oauth_apps_docker.json \
 --settings={_localsettings()}",
-            pty=True,
-        )
-    finally:
-        # o arquivo tem o client_secret do OAuth2: não fica no /tmp depois de carregado
-        if os.path.exists("/tmp/default_oauth_apps_docker.json"):
-            os.remove("/tmp/default_oauth_apps_docker.json")
+        pty=True,
+    )
     ctx.run(
         f"python manage.py loaddata /tmp/default_site.json \
 --settings={_localsettings()}",
@@ -413,16 +407,28 @@ def updateadmin(ctx):
         os.environ.get("ADMIN_PASSWORD", "admin"),
         os.environ.get("ADMIN_EMAIL", "admin@example.org"),
     )
-    try:
-        ctx.run(
-            f"django-admin loaddata /tmp/django_admin_docker.json \
+    ctx.run(
+        f"django-admin loaddata /tmp/django_admin_docker.json \
 --settings={_localsettings()}",
-            pty=True,
-        )
-    finally:
-        # o arquivo tem o hash da senha do admin: não fica no /tmp depois de carregado
-        if os.path.exists("/tmp/django_admin_docker.json"):
-            os.remove("/tmp/django_admin_docker.json")
+        pty=True,
+    )
+
+
+@task
+def cleanup(ctx):
+    """Remove the temporary fixture files from the shared /tmp volume once they have been loaded."""
+    # Igual à task do GeoNode master (issue #14811). O "prepare" recria o fixture do OAuth2 em todo boot, mas o
+    # "fixtures" só o carrega no primeiro: sem isto, o client_secret ficaria no /tmp
+    print("**************************cleanup fixtures*************************")
+    for path in [
+        "/tmp/default_oauth_apps_docker.json",
+        "/tmp/default_site.json",
+        "/tmp/django_admin_docker.json",
+    ]:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
 
 
 @task
@@ -605,7 +611,7 @@ def _prepare_oauth_fixture():
             },
         }
     ]
-    # client_secret da aplicação OAuth2 do GeoServer: 0600, e o "fixtures" apaga o arquivo depois do loaddata
+    # client_secret da aplicação OAuth2 do GeoServer: 0600; o "cleanup", no fim do entrypoint, apaga o arquivo
     _write_private_json("/tmp/default_oauth_apps_docker.json", default_fixture)
 
 
@@ -647,5 +653,5 @@ def _prepare_admin_fixture(admin_password, admin_email):
             "pk": 1000,
         }
     ]
-    # hash da senha do admin: 0600, e o "updateadmin" apaga o arquivo depois do loaddata
+    # hash da senha do admin: 0600; o "cleanup", no fim do entrypoint, apaga o arquivo
     _write_private_json("/tmp/django_admin_docker.json", default_fixture)
