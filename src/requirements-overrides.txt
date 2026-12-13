@@ -8,3 +8,4 @@
 # argumento no Ghostscript, bombas de descompressão), algumas só corrigidas no 13.0.0. O GeoNode upstream
 # já usa o 13.0.0 nos branches 5.1.x e master, mas não no 5.0.x.
 Pillow==13.0.0
+django==5.2.20
