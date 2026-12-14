@@ -2,6 +2,17 @@
 
 # A configurable celery command.
 # Luca Pasquali <luca.pasquali@geosolutionsgroup.com>
+#
+# CELERY__ROLE selects what to start:
+#   all (default)  beat, default worker and harvesting worker in the same container (docker-compose);
+#   beat           only beat;
+#   worker         only the default worker (every queue except harvesting);
+#   harvester      only the harvesting worker (harvesting queue).
+# With a single role the Celery process replaces this script (exec) and gets the orchestrator's SIGTERM
+# directly, so running tasks can finish (warm shutdown). There must be only one beat per installation:
+# to scale, split the roles and keep beat at one replica.
+CELERY__ROLE=${CELERY__ROLE:-"all"}
+
 CELERY_BIN=${CELERY_BIN:-"$(which celery||echo celery)"}
 CELERY_APP=${CELERY_APP:-"geonode.celery_app:app"}
 CELERY__STATE_DB=${CELERY__STATE_DB:-"/mnt/volumes/statics/worker@%h.state"}
@@ -11,78 +22,120 @@ CELERY__AUTOSCALE_VALUES=${CELERY__AUTOSCALE_VALUES:-"10,5"}
 CELERY__MAX_TASKS_PER_CHILD=${CELERY__MAX_TASKS_PER_CHILD:-"10"}
 CELERY__OPTS=${CELERY__OPTS:-"--without-gossip --without-mingle -Ofair -E"}
 CELERY__LOG_LEVEL=${CELERY__LOG_LEVEL:-"ERROR"}
-# Logs em stderr (docker logs) por padrão; defina CELERY__LOG_FILE/CELERY__BEAT_LOG para gravar em arquivo
+
+# Logs go to stderr (docker logs) by default; set CELERY__LOG_FILE/CELERY__BEAT_LOG to write to a file
 CELERY__LOG_FILE=${CELERY__LOG_FILE:-""}
 CELERY__WORKER_NAME=${CELERY__WORKER_NAME:-"worker1@%h"}
 CELERY__WORKER_CONCURRENCY=${CELERY__WORKER_CONCURRENCY:-"4"}
 
 # Celery beat settings
 CELERY__BEAT_SCHEDULER=${CELERY_BEAT_SCHEDULER:-"celery.beat:PersistentScheduler"}
-# Junto do statedb do worker, no volume statics (o filesystem do container é somente leitura)
+
+# Next to the worker statedb, in the statics volume (the container filesystem is read-only)
 CELERY__BEAT_SCHEDULE_FILE=${CELERY__BEAT_SCHEDULE_FILE:-"/mnt/volumes/statics/celerybeat-schedule"}
 CELERY__BEAT_LOG=${CELERY__BEAT_LOG:-""}
 
-# "-f <arquivo>" só quando o arquivo foi definido; sem ele, o Celery loga em stderr
+# Beat pidfile. Empty (set, but with no value) disables it: in Kubernetes /tmp may be a volume shared
+# between pods, and a PID from another pod means nothing in this one
+BEAT_PIDFILE=${CELERY__BEAT_PIDFILE-"/tmp/celerybeat.pid"}
+
+# "-f <file>" only when a file is set; without it, Celery logs to stderr
 WORKER_LOG_ARGS=${CELERY__LOG_FILE:+-f $CELERY__LOG_FILE}
 BEAT_LOG_ARGS=${CELERY__BEAT_LOG:+-f $CELERY__BEAT_LOG}
+BEAT_PIDFILE_ARGS=${BEAT_PIDFILE:+--pidfile=$BEAT_PIDFILE}
 
 # Harvester settings
 CELERY__HARVESTER_WORKER_NAME=${CELERY__HARVESTER_WORKER_NAME:-"harvesting_worker@%h"}
 CELERY__HARVESTER_CONCURRENCY=${CELERY__HARVESTER_CONCURRENCY:-"10"}
 CELERY__HARVESTER_AUTOSCALE_VALUES=${CELERY__HARVESTER_AUTOSCALE_VALUES:-"15,10"}
-# O template do geonode-project (5.0.x) lê aqui o CELERY__MAX_MEMORY_PER_CHILD, do worker comum, e o
-# harvester ficava com o limite dele (200000 KB por padrão), nunca com os 500000 deste padrão
+
+# The geonode-project template (5.0.x) reads CELERY__MAX_MEMORY_PER_CHILD (default worker) here, so the
+# harvester got that limit (200000 KB by default) instead of the 500000 default below
 CELERY__HARVESTER_MAX_MEMORY_PER_CHILD=${CELERY__HARVESTER_MAX_MEMORY_PER_CHILD:-"500000"}
 
-# --- FIX: Remove stale Beat pidfile before starting beat ---
-BEAT_PIDFILE="/tmp/celerybeat.pid"
+# Each function ends with "exec": the Celery process replaces the shell that runs it (this script for a
+# single role, the background subshell in "all"), so signals sent to that PID reach Celery itself
+start_beat() {
+    # --- FIX: Remove stale Beat pidfile before starting beat ---
+    if [ -n "$BEAT_PIDFILE" ] && [ -f "$BEAT_PIDFILE" ]; then
+        PID=$(cat "$BEAT_PIDFILE" 2>/dev/null)
 
-if [ -f "$BEAT_PIDFILE" ]; then
-    PID=$(cat "$BEAT_PIDFILE" 2>/dev/null)
+        # If PID exists and is running → warn but continue (avoid killing)
+        if kill -0 "$PID" 2>/dev/null; then
+            echo "WARNING: Celery Beat seems to be running already (PID $PID). Removing stale pidfile anyway."
+        else
+            echo "Removing stale Celery Beat pidfile: $BEAT_PIDFILE"
+        fi
 
-    # If PID exists and is running → warn but continue (avoid killing)
-    if kill -0 "$PID" 2>/dev/null; then
-        echo "WARNING: Celery Beat seems to be running already (PID $PID). Removing stale pidfile anyway."
-    else
-        echo "Removing stale Celery Beat pidfile: $BEAT_PIDFILE"
+        rm -f "$BEAT_PIDFILE"
+    fi
+    # --- END FIX ---
+
+    echo "Starting Celery Beat..."
+    # CELERY__BEAT_SCHEDULER (set above from CELERY_BEAT_SCHEDULER in .env); using CELERY_BEAT_SCHEDULER
+    # directly produced an empty "--scheduler=" when the variable was missing from .env
+    PERSISTENT_SCHEDULER_ARGS="--scheduler=$CELERY__BEAT_SCHEDULER"
+
+    if [[ -n "$CELERY__BEAT_SCHEDULE_FILE" ]]; then
+        PERSISTENT_SCHEDULER_ARGS="$PERSISTENT_SCHEDULER_ARGS --schedule=$CELERY__BEAT_SCHEDULE_FILE"
     fi
 
-    rm -f "$BEAT_PIDFILE"
-fi
-# --- END FIX ---
+    exec $CELERY_BIN -A $CELERY_APP beat $PERSISTENT_SCHEDULER_ARGS \
+        --loglevel=$CELERY__LOG_LEVEL $BEAT_LOG_ARGS $BEAT_PIDFILE_ARGS
+}
 
-echo "Starting Celery Beat..."
-# CELERY__BEAT_SCHEDULER (definido acima a partir do CELERY_BEAT_SCHEDULER do .env); antes, o
-# CELERY_BEAT_SCHEDULER direto gerava "--scheduler=" vazio quando a variável não estava no .env
-PERSISTENT_SCHEDULER_ARGS="--scheduler=$CELERY__BEAT_SCHEDULER"
+start_worker() {
+    echo "Starting Default Celery Worker..."
+    exec $CELERY_BIN -A $CELERY_APP worker --autoscale=$CELERY__AUTOSCALE_VALUES \
+        --max-memory-per-child=$CELERY__MAX_MEMORY_PER_CHILD $CELERY__OPTS \
+        --statedb=$CELERY__STATE_DB \
+        --loglevel=$CELERY__LOG_LEVEL -n $CELERY__WORKER_NAME $WORKER_LOG_ARGS \
+        --concurrency=$CELERY__WORKER_CONCURRENCY --max-tasks-per-child=$CELERY__MAX_TASKS_PER_CHILD \
+        -X harvesting
+}
 
-if [[ -n "$CELERY__BEAT_SCHEDULE_FILE" ]]; then
-    PERSISTENT_SCHEDULER_ARGS="$PERSISTENT_SCHEDULER_ARGS --schedule=$CELERY__BEAT_SCHEDULE_FILE"
-fi
+start_harvester() {
+    echo "Starting Harvester Celery Worker..."
+    exec $CELERY_BIN -A $CELERY_APP worker -Q harvesting \
+        --autoscale=$CELERY__HARVESTER_AUTOSCALE_VALUES \
+        --max-memory-per-child=$CELERY__HARVESTER_MAX_MEMORY_PER_CHILD \
+        --loglevel=$CELERY__LOG_LEVEL \
+        -n $CELERY__HARVESTER_WORKER_NAME \
+        --concurrency=$CELERY__HARVESTER_CONCURRENCY \
+        $WORKER_LOG_ARGS
+}
 
-$CELERY_BIN -A $CELERY_APP beat $PERSISTENT_SCHEDULER_ARGS \
-    --loglevel=$CELERY__LOG_LEVEL $BEAT_LOG_ARGS --pidfile=$BEAT_PIDFILE &
+case "$CELERY__ROLE" in
+    beat) start_beat ;;
+    worker) start_worker ;;
+    harvester) start_harvester ;;
+    all) ;;
+    *)
+        echo "Invalid CELERY__ROLE: '$CELERY__ROLE' (use all, beat, worker or harvester)" >&2
+        exit 2
+        ;;
+esac
 
-echo "Starting Default Celery Worker..."
-$CELERY_BIN -A $CELERY_APP worker --autoscale=$CELERY__AUTOSCALE_VALUES \
-    --max-memory-per-child=$CELERY__MAX_MEMORY_PER_CHILD $CELERY__OPTS \
-    --statedb=$CELERY__STATE_DB \
-    --loglevel=$CELERY__LOG_LEVEL -n $CELERY__WORKER_NAME $WORKER_LOG_ARGS \
-    --concurrency=$CELERY__WORKER_CONCURRENCY --max-tasks-per-child=$CELERY__MAX_TASKS_PER_CHILD \
-    -X harvesting &
+# all: the three in background. The "exec" in each function makes $! the PID of Celery itself
+start_beat &
+PIDS=($!)
+start_worker &
+PIDS+=($!)
+start_harvester &
+PIDS+=($!)
 
-echo "Starting Harvester Celery Worker..."
-$CELERY_BIN -A $CELERY_APP worker -Q harvesting \
-    --autoscale=$CELERY__HARVESTER_AUTOSCALE_VALUES \
-    --max-memory-per-child=$CELERY__HARVESTER_MAX_MEMORY_PER_CHILD \
-    --loglevel=$CELERY__LOG_LEVEL \
-    -n $CELERY__HARVESTER_WORKER_NAME \
-    --concurrency=$CELERY__HARVESTER_CONCURRENCY \
-    $WORKER_LOG_ARGS &
+# The shell is the container's PID 1 and, without a trap, ignores the SIGTERM of "docker stop": the Celery
+# processes were SIGKILLed at the end of the grace period, losing running tasks. The trap forwards it
+trap 'kill -TERM "${PIDS[@]}" 2>/dev/null' TERM INT
 
 # Wait for any process to exit
 wait -n
+STATUS=$?
 
-# Exit with the status of the process that exited first
+# Stop the others and wait for their warm shutdown
+kill -TERM "${PIDS[@]}" 2>/dev/null
+wait
+
+# Exit with the status of the process that exited first (143 when stopped by SIGTERM)
 # Docker will restart the container if this is non-zero (i.e., a failure)
-exit $?
+exit $STATUS

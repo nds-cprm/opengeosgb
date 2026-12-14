@@ -45,6 +45,8 @@ geonode-docker logs -f django celery
   - o limite do harvester lia a variável do worker comum, e por isso ficava em 200000 por padrão;
   - o beat usava `--scheduler=$CELERY_BEAT_SCHEDULER`, que saía vazio sem a variável no `.env`. Agora ele usa o `CELERY__BEAT_SCHEDULER`, que o script calcula com o mesmo padrão do GeoNode (`celery.beat:PersistentScheduler`).
 
+  O script também tem `CELERY__ROLE`: `all` (padrão, o compose) sobe os três processos, e um trap repassa o SIGTERM a eles (antes o bash, PID 1, ignorava o sinal e o Celery morria por SIGKILL); `beat`, `worker` e `harvester` sobem só um, com `exec`, para o chart geonode-helm separar os papéis em Deployments (`services.celery.splitRoles`). `CELERY__BEAT_PIDFILE` vazio desliga o pidfile do beat.
+
   Ao comparar com o template, não desfaça essas correções.
 
 Lint: `flake8` com a configuração de `.flake8` (max-line-length 200; `F403`/`F405` ignorados por causa dos `import *` nos settings). O workflow `.github/workflows/lint.yml` roda, em pushes no `main` e em PRs, três verificações:
