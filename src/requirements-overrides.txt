@@ -34,4 +34,4 @@ urllib3==2.8.0
 # upstream já usa a 50.0.2 nos branches 5.1.x e master. As mudanças incompatíveis da 48 à 50 (aliases
 # *_KEY_TYPES, contador do ChaCha20, certificados com parâmetros NULL) não são usadas pelo projeto, e um token
 # Fernet cifrado com a 47 é decifrado normalmente. Wheels com o OpenSSL 4.0.3 embutido, para amd64 e arm64.
-cryptography==50.0.2
+cryptography==51.0.1
