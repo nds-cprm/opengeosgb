@@ -32,7 +32,7 @@ O override monta `./src` sobre o código da imagem. Num ambiente que usa uma ver
 ## Lançar uma versão
 
 A partir do `main` atualizado:
-1. Atualize o `version` do `src/pyproject.toml` para a versão nova, sem o `v`, e faça o commit. Numa tag `vX.Y.Z`, o workflow falha se o `pyproject.toml` declarar outra versão. Numa pré-release `vX.Y.Z-rc.N`, só o `X.Y.Z` é comparado.
+1. Atualize o `version` do `src/pyproject.toml` para a versão nova, sem o `v`, e troque a seção "Não publicada" do `CHANGELOG.md` pelo número e pela data da versão. Faça o commit. Numa tag `vX.Y.Z`, o workflow falha se o `pyproject.toml` declarar outra versão. Numa pré-release `vX.Y.Z-rc.N`, só o `X.Y.Z` é comparado.
 2. Crie e envie a tag:
 
 ```bash

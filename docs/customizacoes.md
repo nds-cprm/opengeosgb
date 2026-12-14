@@ -3,7 +3,7 @@
 - **Settings:** toda customização vai em `src/opengeosgb/settings.py`, que importa `geonode.settings`. Um `local_settings.py` só complementa um ambiente (modelo em `src/opengeosgb/local_settings.py.sample`, com `DJANGO_SETTINGS_MODULE=opengeosgb.local_settings`) e fica fora do git e da imagem.
 - **Templates e estáticos:** arquivos em `src/opengeosgb/templates/` e `src/opengeosgb/static/` sobrescrevem os do GeoNode e do mapstore-client quando têm o mesmo caminho relativo.
 - **Escala:** os recursos ganham o campo "Escala" no painel de informações e um filtro "Escala" no catálogo (`src/opengeosgb/metadata/`).
-- **Autenticação:** login com Google, ORCID e gov.br (OpenID Connect), formulários próprios e reCAPTCHA opcional (`RECAPTCHA_ENABLED`).
+- **Autenticação:** login com Google, ORCID e gov.br (OpenID Connect), formulários próprios e reCAPTCHA opcional (`RECAPTCHA_ENABLED`). A página de contas sociais do perfil (`/account/3rdparty/`) tem templates próprios, porque a do GeoNode dá erro 500 quando há provedor social configurado.
 - **Páginas institucionais:** flatpages em `/pages/`, editadas no admin com um editor TinyMCE restrito; o HTML é sanitizado ao salvar e ao exibir. Cada idioma é uma página separada (`/pages/sobre/` e `/pages/about/`).
 - **LGPD:** faixa de consentimento de cookies; o Google Tag Manager (`GOOGLE_TAG_MANAGER_ID`) só é carregado depois do aceite. Os endereços da política de cookies e da página "Sobre" são configuráveis (`COOKIE_POLICY_URL`, `COOKIE_POLICY_URL_EN`).
 - **Links legados:** `datasets/<alternate>/metadata_detail`, do GeoNode 4, redireciona para `metadata/<pk>`.
