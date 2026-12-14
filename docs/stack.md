@@ -25,3 +25,17 @@
 As imagens de nginx, geoserver, postgis e letsencrypt vêm prontas do [nds-cprm/geonode-docker](https://github.com/nds-cprm/geonode-docker) (branch `unifica-opengeosgb`, compartilhado com o geosdc), publicadas no GHCR com a versão do software embarcado como tag (as do `.env`, `*_BASE_IMAGE_VERSION`), sem `latest`. Mudanças nelas são feitas naquele repositório.
 
 O compose base (`docker-compose.yml`) é sempre combinado com o override `docker-compose.opengeosgb.yml`. Toda customização do stack vai no override; o arquivo base fica igual ao do template (o override troca as imagens dele pelas do GHCR e apaga os builds com `build: !reset null`).
+
+### Celery em containers separados (opcional)
+
+Por padrão, o container `celery` roda o beat, o worker comum e o worker de harvesting (`CELERY__ROLE=all`). O `docker-compose.celery-split.yml` separa os três, como o `services.celery.splitRoles` do chart geonode-helm:
+
+```sh
+geonode-docker -f docker-compose.celery-split.yml up -d
+```
+
+- **Containers:** `celery` (worker, `CELERY__ROLE=worker`), `celery-beat` e `celery-harvester`. Os dois novos herdam do `celery` a imagem, os volumes, o usuário e o `read_only`.
+- **Sempre com o `-f`:** passe o arquivo também no `down`, `logs`, `ps` etc., senão o compose trata o beat e o harvester como órfãos.
+- **Desligamento:** worker e harvester têm `stop_grace_period: 5m` para terminar as tarefas em andamento; o beat roda sem pidfile, porque o `/tmp` é compartilhado.
+- **Imagem:** precisa do `celery-cmd` com `CELERY__ROLE`, ou seja, a `local` deste repositório ou a publicada 1.0.2 ou mais nova. Com uma imagem anterior, cada container subiria os três processos, com três beats.
+- **Escala:** nunca escale o `celery-beat`, porque as tarefas periódicas rodariam uma vez por beat.

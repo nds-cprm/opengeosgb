@@ -45,7 +45,7 @@ geonode-docker logs -f django celery
   - o limite do harvester lia a variável do worker comum, e por isso ficava em 200000 por padrão;
   - o beat usava `--scheduler=$CELERY_BEAT_SCHEDULER`, que saía vazio sem a variável no `.env`. Agora ele usa o `CELERY__BEAT_SCHEDULER`, que o script calcula com o mesmo padrão do GeoNode (`celery.beat:PersistentScheduler`).
 
-  O script também tem `CELERY__ROLE`: `all` (padrão, o compose) sobe os três processos, e um trap repassa o SIGTERM a eles (antes o bash, PID 1, ignorava o sinal e o Celery morria por SIGKILL); `beat`, `worker` e `harvester` sobem só um, com `exec`, para o chart geonode-helm separar os papéis em Deployments (`services.celery.splitRoles`). `CELERY__BEAT_PIDFILE` vazio desliga o pidfile do beat.
+  O script também tem `CELERY__ROLE`: `all` (padrão, o compose) sobe os três processos, e um trap repassa o SIGTERM a eles (antes o bash, PID 1, ignorava o sinal e o Celery morria por SIGKILL); `beat`, `worker` e `harvester` sobem só um, com `exec`, para o chart geonode-helm separar os papéis em Deployments (`services.celery.splitRoles`). `CELERY__BEAT_PIDFILE` vazio desliga o pidfile do beat. No compose, o `docker-compose.celery-split.yml` (opcional, passado como terceiro arquivo: `geonode-docker -f docker-compose.celery-split.yml up -d`) separa os papéis em `celery`, `celery-beat` e `celery-harvester`; o beat e o harvester estendem o `celery` do `docker-compose.opengeosgb.yml`, porque o `extends` não enxerga o serviço já combinado (veja `docs/stack.md`).
 
   Ao comparar com o template, não desfaça essas correções.
 

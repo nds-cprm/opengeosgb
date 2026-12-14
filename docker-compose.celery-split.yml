@@ -1,0 +1,57 @@
+# Override opcional: o Celery em três containers, um por papel (CELERY__ROLE do celery-cmd), como o
+# services.celery.splitRoles do chart geonode-helm. Sem ele, o container celery roda beat, worker e
+# harvester juntos (CELERY__ROLE=all, padrão).
+#
+#   geonode-docker -f docker-compose.celery-split.yml up -d
+#
+# Use o "-f" em todos os comandos (up, down, logs, ps...), senão os containers do beat e do harvester
+# ficam órfãos. Exige uma imagem com o celery-cmd que lê CELERY__ROLE: a publicada 1.0.2 ou mais nova
+# (OPENGEOSGB_VERSION) ou a "local" construída deste repositório.
+#
+# Nunca escale o celery-beat: cada réplica seria um beat, e as tarefas periódicas rodariam em dobro.
+
+# O que o celery-beat e o celery-harvester copiam do serviço celery do compose base. O "extends" só
+# enxerga um arquivo por vez, e o resto (imagem, volumes, usuário, read_only, logs) vem do
+# docker-compose.opengeosgb.yml.
+x-celery-role:
+  &celery-role
+  extends:
+    file: docker-compose.opengeosgb.yml
+    service: celery
+  restart: unless-stopped
+  env_file:
+    - .env
+  depends_on:
+    django:
+      condition: service_healthy
+  entrypoint: ["/usr/src/project/entrypoint.sh"]
+  command: "celery-cmd"
+
+services:
+  # Worker comum: todas as filas, exceto harvesting
+  celery:
+    environment:
+      - CELERY__ROLE=worker
+    # Tempo para terminar as tarefas em andamento (uploads) depois do SIGTERM do "docker stop"; o
+    # padrão do compose é 10 s. Igual ao terminationGracePeriodSeconds do chart.
+    stop_grace_period: 5m
+
+  celery-beat:
+    << : *celery-role
+    container_name: celerybeat4${COMPOSE_PROJECT_NAME}
+    environment:
+      - IS_CELERY=True
+      - CELERY__ROLE=beat
+      # Sem pidfile: o /tmp é um volume compartilhado com o django e os outros containers do Celery
+      - CELERY__BEAT_PIDFILE=
+    # O beat só envia as tarefas periódicas e para logo
+    stop_grace_period: 30s
+
+  # Worker da fila harvesting (coleta de serviços remotos)
+  celery-harvester:
+    << : *celery-role
+    container_name: celeryharvester4${COMPOSE_PROJECT_NAME}
+    environment:
+      - IS_CELERY=True
+      - CELERY__ROLE=harvester
+    stop_grace_period: 5m
