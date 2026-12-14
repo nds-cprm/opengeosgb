@@ -34,7 +34,7 @@ jobs:
     name: Python (flake8)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       # Mesma versão do Python da imagem (Ubuntu 24.04 da base, no GEONODE_BASE_IMAGE do Dockerfile)
       - uses: actions/setup-python@v7
@@ -52,7 +52,7 @@ jobs:
     name: Dockerfile (hadolint)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: hadolint
         run: |
@@ -63,7 +63,7 @@ jobs:
     name: Scripts (shellcheck)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       # Scripts versionados, pela extensão .sh ou pelo shebang (sh, bash, dash, ksh)
       - name: shellcheck
@@ -86,7 +86,7 @@ jobs:
     name: Compose (config)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       # O env_file dos serviços é o .env, que não fica no repositório
       - name: docker compose config
