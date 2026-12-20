@@ -50,8 +50,13 @@ Em desenvolvimento, `OPENGEOSGB_VERSION=local` (padrão) usa a imagem construíd
 | [Versões e publicação](docs/versoes-e-publicacao.md) | Política de versões, tags, uso no compose e lançamento de releases |
 | [Qualidade e segurança](docs/qualidade-e-seguranca.md) | Lint, Dependabot e Trivy |
 | [Arquitetura das imagens](docs/arquitetura-imagens.md) | amd64 × arm64 e PostGIS em arm64 |
-| [Execução sem root](docs/execucao-sem-root.md) | UIDs, permissões e volumes |
+| [Imagem do Django](docs/imagem-django.md) | Imagem base, overrides de segurança e smoke test do build |
+| [Execução sem root](docs/execucao-sem-root.md) | UIDs, permissões, volumes, tmpfs e logs |
+| [Proxy externo](docs/proxy-externo.md) | nginx atrás de HAProxy: IP real, proxies confiáveis e URLs públicas |
+| [Banco de dados](docs/banco-de-dados.md) | PostgreSQL 17 e migração de volumes do 15 |
 | [Podman no macOS](docs/podman-macos.md) | Ajustes específicos |
 | [Customizações do projeto](docs/customizacoes.md) | Settings, templates, escala, autenticação, LGPD, Celery |
 | [Backup e restore](docs/backup-restore.md) | Scripts de backup e restauração |
 | [Desenvolvimento](docs/desenvolvimento.md) | Fluxo de desenvolvimento, testes e estrutura do repositório |
+| [Triagem do Trivy](docs/triagem-trivy.md) | Alertas de vulnerabilidade e o que foi feito com cada um |
+| [Registro de testes](docs/registro-de-testes.md) | Testes manuais: proxy externo, downloads grandes, segredos, atualizações de dependências |

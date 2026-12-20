@@ -40,3 +40,10 @@ git tag -a v1.0.0 -m "OpenGeoSGB 1.0.0 (GeoNode 5.0.3)"
 git push origin v1.0.0
 # depois, crie a release no GitHub a partir da tag, citando a versão do GeoNode
 ```
+
+## Detalhes do workflow
+
+- **Jobs.** Cada arquitetura é construída num runner nativo, e o job `merge` junta os digests num manifesto. O job `prepare` lê a versão do GeoNode do `src/requirements.txt` e confere o `version` do `src/pyproject.toml` contra a tag. Se a linha do GeoNode no `requirements.txt` mudar de forma, ajuste o `sed` desse job.
+- **Labels.** A versão do GeoNode vai no label `io.github.nds-cprm.opengeosgb.geonode.version`. Os labels OCI vêm do `Dockerfile`, pelos build args `VERSION`, `REVISION` e `CREATED`.
+- **Scan.** O job `scan` passa o Trivy na imagem amd64, recarregada do cache, em todos os eventos. O `merge` depende dele, mas o scan só bloqueia a publicação com `SCAN_EXIT_CODE: '1'` (ver [Qualidade e segurança](qualidade-e-seguranca.md)). As variáveis usam o prefixo `SCAN_`, e não `TRIVY_`, porque o Trivy lê as `TRIVY_*` do ambiente.
+- **Variáveis antigas.** O `opengeosgb-tests` usa a mesma imagem do compose (`${OPENGEOSGB_VERSION:-local}`). O `DOCKER_NAMESPACE` não é mais usado. O `GEONODE_BASE_IMAGE_VERSION` só aparece no nome da imagem do compose base, que o override substitui.

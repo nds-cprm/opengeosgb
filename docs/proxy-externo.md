@@ -1,0 +1,33 @@
+# Proxy externo (HAProxy em `mode http`)
+
+O nginx do geonode-docker (`docker/nginx/` daquele repositório) pode ficar atrás de um load balancer, que termina o TLS público. Com todas as variáveis abaixo vazias, o nginx é a borda, como antes. O `docker-entrypoint.sh` gera a configuração a cada boot:
+- `PUBLIC_SCHEME` e `PUBLIC_PORT` definem a URL pública (`PUBLIC_HOST`, `HTTP_SCHEME`) usada nos cabeçalhos `Host`, `Origin` e `X-Forwarded-*` e nos redirecionamentos. Sem elas, o esquema vem de `HTTPS_HOST` e a porta de `HTTP_PORT`/`HTTPS_PORT`. Com `PUBLIC_SCHEME=https` e sem `PUBLIC_PORT`, vale a 443, e a porta publicada para o load balancer não aparece no endereço.
+- `PROXY_TRUSTED_ADDRESSES` (IPs ou CIDRs, sem nomes de host) gera o `/etc/nginx/realip.conf`, que não fica no repositório: `set_real_ip_from` mais `real_ip_header X-Forwarded-For` (ou `PROXY_REAL_IP_HEADER`) e `real_ip_recursive on`. Só dos endereços confiáveis o `X-Forwarded-For` muda o `$remote_addr`. Use os IPs exatos dos HAProxy, do jeito que o container os enxerga: com NAT nas portas publicadas, pode ser o gateway da rede do Docker.
+- O nginx sempre manda ao Django e ao GeoServer `X-Forwarded-For $remote_addr`, um único IP já validado, e não `$proxy_add_x_forwarded_for`. O GeoNode usa o primeiro item do cabeçalho (`get_client_ip`, inclusive no `AUTH_IP_WHITELIST`), e antes esse item podia ser forjado pelo cliente.
+- `NGINX_EXTRA_SERVER_NAMES` aceita nomes extras no `server_name`, só para um load balancer que não preserve o `Host`. Sem isso, o `default_server` responde 444.
+- O GeoServer 2.28 só aceita o `X-Forwarded-For` de proxies listados em `GEOSERVER_TRUSTED_PROXIES` (IPs ou CIDRs, `RemoteIpFilter`); sem ele, trata o nginx como o cliente (aviso "not a trusted proxy" no log). Se a variável não estiver definida, o entrypoint da imagem a preenche com o loopback e as sub-redes IPv4 das redes do container, onde estão as réplicas do nginx (ele é escalável, por isso não se fixa o IP dele). Definida, ela aceita IPs, CIDRs e nomes de host, que o entrypoint resolve no boot (`getent`, todos os endereços), porque o GeoServer só aceita IPs e CIDRs. O nome tem até `GEOSERVER_TRUSTED_PROXIES_WAIT` segundos (padrão 60) para resolver, senão fica de fora com um aviso. A resolução só vale até o GeoServer reiniciar: um proxy recriado com outro IP, ou uma réplica nova, fica de fora. Os IPs do HAProxy não entram nela: quem confia no HAProxy é o nginx (`PROXY_TRUSTED_ADDRESSES`), que repassa um único IP já resolvido.
+  - Riscos de confiar na sub-rede: qualquer container da mesma rede pode forjar o `X-Forwarded-For` direto na 8080. Isso afeta o IP que o GeoServer registra e as regras do GeoFence por IP, não a autenticação.
+  - A sub-rede inclui o gateway: quem chega pela porta 8080 publicada pelo gateway (o próprio host no Docker; conforme o motor, como Docker ou Podman sem root, também clientes externos) é confiável. Por isso o `docker-compose.opengeosgb.yml` não publica a 8080 (`ports: !reset []`, que apaga a porta do compose base; a tag exige Docker Compose 2.24+). O acesso externo ao GeoServer passa pelo nginx (`/geoserver/`). Só o devcontainer, que é ambiente de desenvolvimento, publica a 8080. Não use faixas privadas largas (`10.0.0.0/8`).
+  - No Kubernetes, o equivalente é o CIDR dos pods com uma NetworkPolicy que só deixe o nginx, o Django e o Celery chegarem à 8080. Isso exige:
+    - um CNI que aplique a política;
+    - Service só do tipo ClusterIP, já que NodePort e LoadBalancer fazem SNAT para um endereço que pode cair no CIDR;
+    - default-deny no namespace.
+- Para o nginx também fazer TLS sob o load balancer (reencriptação), preencha `HTTPS_HOST`, use `LETSENCRYPT_MODE=disabled` e aponte o HAProxy para a porta do `HTTPS_PORT`. O certificado autoemitido tem CN e SAN com `HTTPS_HOST` e serve para `verify required`, mas é refeito no boot depois de 365 dias. Um certificado da AC interna em `<LETSENCRYPT_MODE>/live/<HTTPS_HOST>/{fullchain,privkey}.pem`, no volume `nginx-certificates`, tem prioridade. O nginx só aceita TLS 1.2 e 1.3.
+
+No Django, `EXTERNAL_PROXY_ENABLED=True` (no `settings.py`) define `SECURE_PROXY_SSL_HEADER`, para o Django confiar no `X-Forwarded-Proto` que o nginx sempre sobrescreve. Com o uWSGI do stack (`http-socket`), o POST funciona mesmo sem ela, porque o próprio uWSGI define o esquema da requisição pelo `X-Forwarded-Proto`. Ela continua necessária fora do uWSGI (por exemplo, `runserver` no devcontainer) e deixa explícita a confiança no cabeçalho, também quando o próprio nginx faz o TLS. Ela só é segura se a porta 8000 do Django não for acessível sem passar pelo nginx. Deixe `SECURE_SSL_REDIRECT=False`, porque quem redireciona para https é o load balancer. Exemplo de `.env`:
+
+```dotenv
+HTTP_HOST=geoportal.sgb.gov.br
+HTTPS_HOST=                     # ou o mesmo nome, se o nginx também fizer TLS
+PUBLIC_SCHEME=https
+PROXY_TRUSTED_ADDRESSES=<IPs dos HAProxy>
+EXTERNAL_PROXY_ENABLED=True
+SITEURL=https://geoportal.sgb.gov.br/
+```
+
+No HAProxy: `option forwardfor`, `Host` preservado (padrão), redirecionamento para https e `timeout client/server` de 600 s (os do nginx). O PROXY protocol não é usado: em `mode http` o `X-Forwarded-For` basta, e ele exigiria portas separadas no nginx. As URLs que o GeoServer e o GeoNode publicam não vêm do nginx, e sim do `.env`, que precisa ter todas em `https://` com o nome público:
+- `SITEURL` e `NGINX_BASE_URL`;
+- `GEOSERVER_PUBLIC_LOCATION` e `GEOSERVER_WEB_UI_LOCATION`;
+- o `-DPRINT_BASE_URL` dentro de `GEOSERVER_JAVA_OPTS`.
+
+O entrypoint da imagem do GeoServer (`docker/geoserver/scripts/entrypoint.sh` e `set_geoserver_auth.sh` do geonode-docker) regrava o `proxyBaseUrl` do `global.xml` a cada boot. Ele troca o esquema e o host do valor atual pelo `NGINX_BASE_URL` (ou pelo `SITEURL`, se o primeiro estiver vazio) e mantém o caminho `/geoserver`. Com https, isso dá `https://<host>/geoserver`. É esse valor que sai no GetCapabilities e nos links de legenda. Se ficar em `http://`, o navegador bloqueia essas URLs como conteúdo misto. O `useHeadersProxyURL` não é usado: a URL é fixa. O CSRF da interface web do GeoServer está desligado (`-DGEOSERVER_CSRF_DISABLED=true` no `GEOSERVER_JAVA_OPTS`), por isso a diferença de domínio não afeta o login dela. Num ambiente que já existia em `http://`, as URLs gravadas no banco (links OWS e miniaturas) não mudam sozinhas. Troque-as com `python manage.py migrate_baseurl --source-address=http://<host> --target-address=https://<host>`, do GeoNode, que atualiza `Link`, miniaturas e estilos. Os testes desta configuração (26/11/2026, HAProxy descartável, nos dois modos do nginx) estão no [Registro de testes](registro-de-testes.md).

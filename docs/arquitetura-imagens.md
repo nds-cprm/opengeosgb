@@ -35,3 +35,5 @@ Ver também [Versões e imagens publicadas](versoes-e-publicacao.md).
 Se uma imagem já baixada estiver na arquitetura errada, baixe-a de novo com `podman pull --platform linux/<arch> <imagem>` (ou `docker pull`). Um `podman run --platform linux/amd64` com uma tag local também pode substituir essa tag pela de outra arquitetura. Nesse caso, rode `geonode-docker pull <serviço>` (ou, para o django, `geonode-docker build django`) de novo.
 
 Para conferir a arquitetura de uma imagem: `podman image inspect <imagem> --format '{{.Architecture}}'` (ou `docker image inspect`).
+
+**Tags das imagens do geonode-docker.** As imagens de nginx, geoserver, postgis e letsencrypt são publicadas pelos workflows do `nds-cprm/geonode-docker` (`.github/workflows/docker-image.yml`, com `lint.yml` e Trivy). A tag é a versão do software embarcado, por exemplo `nginx` 1.31.10, `geoserver` 2.28.6, `postgis` 17-3.4 e `letsencrypt` 5.6.0, sem `latest` nem tags git. Um push no branch republica a mesma tag: nos ambientes, faça o `pull` só numa atualização planejada.
