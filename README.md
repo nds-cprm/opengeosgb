@@ -56,6 +56,7 @@ Em desenvolvimento, `OPENGEOSGB_VERSION=local` (padrão) usa a imagem construíd
 | [Banco de dados](docs/banco-de-dados.md) | PostgreSQL 17 e migração de volumes do 15 |
 | [Podman no macOS](docs/podman-macos.md) | Ajustes específicos |
 | [Customizações do projeto](docs/customizacoes.md) | Settings, templates, escala, autenticação, LGPD, Celery |
+| [Fixtures](docs/fixtures.md) | Tesauro de rótulos do editor e flatpages institucionais: carga e regeração |
 | [Backup e restore](docs/backup-restore.md) | Scripts de backup e restauração |
 | [Desenvolvimento](docs/desenvolvimento.md) | Fluxo de desenvolvimento, testes e estrutura do repositório |
 | [Triagem do Trivy](docs/triagem-trivy.md) | Alertas de vulnerabilidade e o que foi feito com cada um |

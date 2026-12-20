@@ -17,7 +17,7 @@ Dependências e repositórios de referência:
 - `<clones>/geonode-mapstore-client`: frontend (React/MapStore), uma dependência do GeoNode. Os templates sobrescritos ficam em `src/opengeosgb/templates/geonode-mapstore-client/`.
 - `<clones>/geonode-project`: template de origem deste projeto, usado para comparar com a versão upstream, no branch da versão instalada (`5.0.x`). Sem clone, a skill `geonode-project` consulta o GitHub (`GeoNode/geonode-project`).
 - `<clones>/documentation`: documentação do GeoNode, usada pela skill `geonode-architecture` para comparar a documentação com o código.
-- Imagens de nginx, GeoServer, PostGIS e letsencrypt: vêm **prontas** do repositório `nds-cprm/geonode-docker` (branch `unifica-opengeosgb`, compartilhado com o geosdc; antes era o submódulo `docker/`, removido), cujo clone de trabalho fica em `./docker/`, fora do git deste repositório (`.gitignore`) e do contexto de build (`.dockerignore`), com os Dockerfiles em `docker/docker/<imagem>/`. O workflow dele as publica no GHCR como `ghcr.io/nds-cprm/opengeosgb-<imagem>:<versão>` (amd64 e arm64). Mudanças nessas imagens (Dockerfiles, templates do nginx, extensões `excel`/`geopkg-output` e fontes do SGB no GeoServer, letsencrypt) são feitas lá; aqui só se escolhe a versão. O data dir do GeoServer é populado pela própria imagem `geoserver` no primeiro boot (não há mais `data-dir-conf`/`geoserver_data`). As tags vêm do `.env` (`NGINX_BASE_IMAGE_VERSION`, `GEOSERVER_BASE_IMAGE_VERSION`, `POSTGRES_BASE_IMAGE_VERSION`-`POSTGIS_BASE_IMAGE_VERSION`, `LETSENCRYPT_BASE_IMAGE_VERSION`, a versão do certbot), são a versão do software embarcado, sem `latest`, e precisam já estar publicadas (conferir com `curl` anônimo em `https://ghcr.io/v2/nds-cprm/opengeosgb-<imagem>/tags/list`, com token de `https://ghcr.io/token?scope=repository:nds-cprm/opengeosgb-<imagem>:pull`). Não use `GEOSERVER_VERSION`/`POSTGIS_VERSION` direto no `.env`: ele é `env_file` de todos os serviços e sobrescreveria variáveis homônimas das imagens.
+- Imagens de nginx, GeoServer, PostGIS e letsencrypt: vêm prontas do `nds-cprm/geonode-docker` (branch `unifica-opengeosgb`, compartilhado com o geosdc), publicadas no GHCR (detalhes em `docs/stack.md`). As mudanças nessas imagens são feitas lá; aqui só se escolhe a versão. O clone de trabalho fica em `./docker/`, fora do git e do contexto de build. As tags vêm do `.env` (`*_BASE_IMAGE_VERSION`) e precisam já estar publicadas. Não ponha `GEOSERVER_VERSION`/`POSTGIS_VERSION` no `.env`: ele é `env_file` de todos os serviços e sobrescreveria as variáveis homônimas das imagens.
 
 **Clones de referência (`<clones>`).** O lugar dos clones muda conforme a máquina; confira qual existe antes de usar:
 - `~/geonode-src/`: clones rasos que acompanham o `master`, criados pelas skills do plugin `geonode-assistant` (ver "Skills e agentes"). O script `test_stack.sh` da skill `geonode-rest-api` grava resultados em `~/geonode-src/test-results/`;
@@ -43,31 +43,10 @@ geonode-docker logs -f django celery
 - Backup e restore: o `docker-compose.opengeosgb.yml` monta `./draft/br` como `/backup_restore` nos serviços do Django, no lugar do volume `backup-restore` do compose base. Os scripts (`backup.sh`, `restore.sh`, `settings_docker.ini`) ficam em `src/opengeosgb/br/`.
 - O container de dev pode ser aberto pelo `.devcontainer/` (serviço `django`, workspace `/usr/src/project`).
 - A inicialização do container é feita por `src/entrypoint.sh` → `invoke` (`src/tasks.py`): `update`, `migrations`, `prepare` e `statics` em todo boot do django (o celery só roda o `update`). `fixtures`, `initialized` e `updateadmin` só rodam no primeiro boot (sem `/mnt/volumes/statics/geonode_init.lock`) ou com `FORCE_REINIT=true`. O `waitfordbs` está comentado. O task `fixtures` carrega os fixtures padrão do GeoNode e depois os listados em `PROJECT_FIXTURES`.
-- O celery roda `src/celery-cmd`, que sobe o beat e dois workers: o comum e o de harvesting (fila `harvesting`). Cada worker tem o próprio limite de memória por processo filho, em KB: `CELERY__MAX_MEMORY_PER_CHILD` (padrão 200000) para o comum e `CELERY__HARVESTER_MAX_MEMORY_PER_CHILD` (padrão 500000) para o de harvesting. Duas correções em relação ao template do `geonode-project` (`5.0.x`), que ainda tem os dois erros:
-  - o limite do harvester lia a variável do worker comum, e por isso ficava em 200000 por padrão;
-  - o beat usava `--scheduler=$CELERY_BEAT_SCHEDULER`, que saía vazio sem a variável no `.env`. Agora ele usa o `CELERY__BEAT_SCHEDULER`, que o script calcula com o mesmo padrão do GeoNode (`celery.beat:PersistentScheduler`).
-
-  O script também tem `CELERY__ROLE`: `all` (padrão, o compose) sobe os três processos, e um trap repassa o SIGTERM a eles (antes o bash, PID 1, ignorava o sinal e o Celery morria por SIGKILL); `beat`, `worker` e `harvester` sobem só um, com `exec`, para o chart geonode-helm separar os papéis em Deployments (`services.celery.splitRoles`). `CELERY__BEAT_PIDFILE` vazio desliga o pidfile do beat. No compose, o `docker-compose.celery-split.yml` (opcional, passado como terceiro arquivo: `geonode-docker -f docker-compose.celery-split.yml up -d`) separa os papéis em `celery`, `celery-beat` e `celery-harvester`; o beat e o harvester estendem o `celery` do `docker-compose.opengeosgb.yml`, porque o `extends` não enxerga o serviço já combinado (veja `docs/stack.md`).
-
-  Ao comparar com o template, não desfaça essas correções.
+- O celery roda o `src/celery-cmd`, que sobe o beat, o worker comum e o de harvesting. Com `CELERY__ROLE` (`beat`, `worker` ou `harvester`), sobe só um deles, que é como o chart geonode-helm separa os papéis; o `docker-compose.celery-split.yml` faz o mesmo no compose. O script corrige dois erros do template `geonode-project` (`5.0.x`): o limite de memória do harvester (`CELERY__HARVESTER_MAX_MEMORY_PER_CHILD`) e o scheduler vazio do beat (`CELERY__BEAT_SCHEDULER`). Ao comparar com o template, não desfaça essas correções. Os detalhes estão em `docs/customizacoes.md` e `docs/stack.md`.
 - Não use `cron =` no `uwsgi.ini`. Os crons de limpeza herdados do template, que tinham bug e podiam apagar a pasta `/backup_restore`, foram desativados na `v1.0.1` (`f8ae8ba`). No Kubernetes, os agendamentos de manutenção ficam em CronJobs do chart geonode-helm.
 
-Lint: `flake8` com a configuração de `.flake8` (max-line-length 200; `F403`/`F405` ignorados por causa dos `import *` nos settings). O workflow `.github/workflows/lint.yml` roda, em pushes no `main` e em PRs, três verificações:
-- `flake8 src` (versão fixa em `FLAKE8_VERSION`);
-- `hadolint` no `Dockerfile`, com a configuração de `.hadolint.yaml` e falha a partir de `warning`;
-- `shellcheck` nos scripts versionados (`.sh` ou shebang de shell), com falha a partir de `warning` (`SHELLCHECK_SEVERITY`). Os `note`, sobretudo SC2086, ainda são tolerados: pôr aspas nos scripts do template pode mudar o comportamento, porque o `celery-cmd` e o `exec $cmd` do `entrypoint.sh` contam com a separação em palavras;
-- `docker compose config` do compose base com o override, sobre o `.env.sample`.
-
-Para ignorar uma regra, use `# hadolint ignore=DLxxxx` ou `# shellcheck disable=SCxxxx` acima da linha, com o motivo.
-
-O `.github/dependabot.yml` abre PRs semanais para dois ecossistemas: GitHub Actions (minor e patch agrupados) e pip em `src/` (na prática, o `requirements-overrides.txt`). Ficam de fora e são atualizados à mão:
-- a base do `Dockerfile`, cujo `FROM` é montado por `ARG`;
-- as tags git do `requirements.txt`, que o Dependabot não atualiza no pip;
-- as versões do `.env`.
-
-As imagens do geonode-docker não entram no Dependabot daqui: as tags vêm do `.env`. Atualize-as à mão, conferindo as tags publicadas no GHCR.
-
-Num PR do Dependabot que mexa no `trivy-action`, confira os advisories e atualize junto o `SCAN_TRIVY_VERSION`. Para rodar localmente: `docker run --rm -i -v "$PWD/.hadolint.yaml:/.config/hadolint.yaml:ro" docker.io/hadolint/hadolint:v2.15.1 hadolint - < Dockerfile`.
+**Lint e Dependabot** (detalhes em `docs/qualidade-e-seguranca.md`). O `lint.yml` roda `flake8 src` (`.flake8`, linhas de até 200 caracteres, `F403`/`F405` ignorados por causa dos `import *`), `hadolint`, `shellcheck` e `docker compose config`. Os `note` do shellcheck, quase todos SC2086, são tolerados de propósito: pôr aspas nos scripts do template muda o comportamento, porque o `celery-cmd` e o `exec $cmd` do `entrypoint.sh` contam com a separação em palavras. Para ignorar uma regra, use `# hadolint ignore=DLxxxx` ou `# shellcheck disable=SCxxxx` acima da linha, com o motivo. O Dependabot não cobre a base do `Dockerfile`, as tags git do `requirements.txt` nem as versões do `.env`: essas são atualizadas à mão.
 
 O projeto não tem suíte de testes própria. O `./opengeosgb-tests` roda os testes do GeoNode por grupo, como na CI do upstream, numa stack descartável `<COMPOSE_PROJECT_NAME>test` com a imagem do django já construída pelo `geonode-docker build` (as de geoserver e postgis vêm do GHCR e são baixadas se faltarem). Os dados de teste vêm do código-fonte do commit do GeoNode instalado na imagem. Use `./opengeosgb-tests --help` para as opções, por exemplo `./opengeosgb-tests smoke`.
 
@@ -155,25 +134,10 @@ O painel de propriedades (`ResourceDetails`) não mescla configuração parcial.
 
 **Registro de testes.** Os testes manuais (data, ambiente e resultado) ficam em `docs/registro-de-testes.md`, e este arquivo guarda só as conclusões. Ao testar algo novo ou repetir um teste, registre lá.
 
-**Fixtures do projeto.** `src/fixtures/opengeosgb/` contém licenças e regiões do Brasil, além do tesauro `labels-i18n.rdf` (rótulos pt do editor de metadados do GeoNode: títulos e descrições dos campos como sobrescritas `<campo>__ovr`/`<campo>__descr__ovr`, e mensagens `metadata_*` do editor). Ele não é carregado automaticamente; para carregar ou atualizar em um ambiente:
-
-```bash
-geonode-docker exec django python manage.py thesaurus load -i labels-i18n \
-  -f /usr/src/project/fixtures/opengeosgb/labels-i18n.rdf --action update   # use --action create na primeira carga
-```
-
-O editor guarda os rótulos em cache, mas invalida o cache sozinho quando o tesauro muda, então não é preciso reiniciar.
-
-O arquivo `opengeosgb-flatpages.json` traz as flatpages institucionais: Sobre/About e Política de cookies/Cookie policy, ids 10 a 13. Os ids são fixos porque os endereços das imagens (`/uploaded/flatpages/<id>/…`) dependem deles. Carregar o fixture sobrescreve flatpages que já tenham esses ids. As páginas Sobre (10) e About (12) ainda têm o texto de exemplo do editor e usam as imagens `/uploaded/flatpages/10/faixas-geologicas.png` e `/uploaded/flatpages/12/geological-bands.png`, que deveriam estar em `flatpages_media/<id>/`. Essa pasta nunca foi versionada, então o `cp` abaixo falha e as imagens só existem onde foram enviadas (ver pendência). Para carregar em um ambiente:
-
-```bash
-geonode-docker exec django python manage.py loaddata /usr/src/project/fixtures/opengeosgb/opengeosgb-flatpages.json
-geonode-docker exec django bash -c 'mkdir -p /mnt/volumes/statics/uploaded/flatpages && cp -r /usr/src/project/fixtures/opengeosgb/flatpages_media/* /mnt/volumes/statics/uploaded/flatpages/'
-```
-
-Para regerar o fixture depois de editar as páginas: `python manage.py dumpdata flatpages.flatpage --pks 10,11,12,13 --indent 2`, copiando também as pastas `uploaded/flatpages/10` e `12` para `flatpages_media/`.
-
-O `opengeosgb-legacy-menu.json` (seção "Serviços legados do GeoSGB" da home) está comentado em `PROJECT_FIXTURES`, no `settings.py`, e não é carregado.
+**Fixtures do projeto** (comandos de carga e de regeração em `docs/fixtures.md`). Ficam em `src/fixtures/opengeosgb/`.
+- O tesauro `labels-i18n.rdf` traz os rótulos pt do editor de metadados (`<campo>__ovr`/`<campo>__descr__ovr`). Ele não é carregado sozinho: depois de mudá-lo, rode `thesaurus load ... --action update`. O editor invalida o cache, então não é preciso reiniciar.
+- O `opengeosgb-flatpages.json` traz as flatpages institucionais com ids fixos, de 10 a 13, porque as imagens (`/uploaded/flatpages/<id>/…`) dependem deles. Carregá-lo sobrescreve as páginas com esses ids.
+- O `opengeosgb-legacy-menu.json` está comentado em `PROJECT_FIXTURES` e não é carregado.
 
 **Handler de metadados do projeto.** `opengeosgb/metadata/handlers.py` define o `OptionsI18nHandler`, registrado no `ready()` do app (`apps.py`) via `metadata_manager.add_handler()`. Ele roda depois dos handlers do GeoNode e não é dono de nenhum campo. Sua função é traduzir, com `pgettext` e um contexto por campo, as opções que o GeoNode monta sem `gettext`: idioma, restrições e tipo de representação espacial. As traduções ficam no `django.po`, em uma seção própria com `msgctxt`. No mesmo `ready()`, o handler `region` do GeoNode é substituído por `RegionsI18nHandler`, que aponta o campo de regiões para o autocomplete próprio (`opengeosgb/metadata/views.py`, rota `opengeosgb_metadata_autocomplete_regions`) e traduz os rótulos das regiões salvas. Só regiões de nível 0 a 3 (global, continentes, sub-regiões e países) são traduzidas, com o contexto `metadata region`. Os estados (nível 4) e municípios (nível 5) brasileiros já estão em português e ficam fora do `.po`. A regra está em `opengeosgb/metadata/i18n.py`. O handler `base` também é substituído, por `BaseFormHandler`, que muda duas coisas no formulário. O campo "date" passa a ser editado só como data, e ao salvar o horário já gravado é mantido. O campo "supplemental_information" deixa de ter texto padrão. Quando o editor manda esse campo nulo ou ausente, ele é gravado como texto vazio, porque a coluna é `NOT NULL` no GeoNode. Tornar o campo nulo de verdade exige mudar o modelo no GeoNode (upstream).
 

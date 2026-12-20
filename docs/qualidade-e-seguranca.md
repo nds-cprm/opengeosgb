@@ -11,7 +11,9 @@ O workflow [`.github/workflows/lint.yml`](../.github/workflows/lint.yml) roda em
 | Scripts | `shellcheck` nos scripts versionados, achados pela extensão `.sh` ou pelo shebang | `SHELLCHECK_SEVERITY` no workflow |
 | Compose | `docker compose config` do compose base com o override, sobre o `.env.sample` | — |
 
-O shellcheck só falha a partir de `warning`. Os `note`, quase todos SC2086 (variável sem aspas), ficam de fora: são dezenas nos scripts herdados do template, e pôr aspas pode mudar o comportamento. O `celery-cmd`, por exemplo, conta com variáveis vazias sumindo da linha de comando. Corrija-os aos poucos e depois suba a severidade para `info`.
+O `.flake8` limita as linhas a 200 caracteres e ignora `F403`/`F405`, por causa dos `import *` nos settings.
+
+O shellcheck só falha a partir de `warning`. Os `note`, quase todos SC2086 (variável sem aspas), ficam de fora: são dezenas nos scripts herdados do template, e pôr aspas pode mudar o comportamento. O `celery-cmd` e o `exec $cmd` do `entrypoint.sh`, por exemplo, contam com variáveis vazias sumindo da linha de comando e com a separação em palavras. Corrija-os aos poucos e depois suba a severidade para `info`.
 
 As versões das ferramentas ficam fixas no `env` do workflow. Para rodar localmente:
 
