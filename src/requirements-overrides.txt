@@ -26,7 +26,7 @@ PyJWT==2.14.0
 # harvesting). O GeoNode upstream já usa a 2.8.0 nos branches 5.1.x e master. Mudança de comportamento: com
 # proxy HTTPS de saída, o TLS do destino (certificado de cliente, verificação de nome) não vale mais para o
 # proxy (configurar com proxy_ssl_context); URLs com host inválido passam a ser recusadas.
-urllib3==2.8.0
+urllib3==2.8.1
 
 # GeoNode 5.0.3 fixa cryptography==47.0.0, afetado por advisories corrigidos na 48.0.1, na 49.0.0 e na 50.0.0
 # (alertas de código #12 a #14; o #12 é o oráculo de Bleichenbacher no pkcs7_decrypt, CVE-2026-69247). Usado
